@@ -9,7 +9,7 @@ import { PinSettingsSheet } from '../../components/parent/PinSettingsSheet'
 import { StarAdjustSheet } from '../../components/star/StarAdjustSheet'
 import { db } from '../../database/db'
 import { updateChildProfile } from '../../services/taskService'
-import { CHILD_AVATARS } from '../../utils/constants'
+import { APP_VERSION, CHILD_AVATARS } from '../../utils/constants'
 import { OperationLogsView } from './OperationLogsView'
 import { TemplateManager } from './TemplateManager'
 
@@ -165,11 +165,13 @@ export function Settings({ onBack, onResetOnboarding }: Props) {
       <Card className="mt-4">
         <p className="text-sm font-bold">应用信息</p>
         <p className="mt-1 text-xs text-cocoa/60">
-          星愿 v0.1.0 · 开发阶段：Phase 2
+          星愿 v{APP_VERSION} · 正式版（PWA）
           <br />
           数据存储：本地 IndexedDB（Dexie）
           <br />
           部署：GitHub Actions → GitHub Pages
+          <br />
+          安装：iPhone Safari 分享 → 添加到主屏幕
         </p>
       </Card>
 

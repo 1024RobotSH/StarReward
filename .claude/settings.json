@@ -16,7 +16,8 @@
       "Bash(npm install *)",
       "Bash(curl -s \"https://api.github.com/repos/1024RobotSH/StarReward/actions/runs?per_page=3\")",
       "Bash(curl -s \"https://api.github.com/repos/1024RobotSH/StarReward/actions/runs?per_page=5\")",
-      "Bash(curl -s \"https://api.github.com/repos/1024RobotSH/StarReward/branches/main\")"
+      "Bash(curl -s \"https://api.github.com/repos/1024RobotSH/StarReward/branches/main\")",
+      "Bash(node scripts/generate-icons.mjs)"
     ]
   }
 }

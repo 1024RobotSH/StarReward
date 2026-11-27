@@ -33,9 +33,18 @@ tsconfig，构建前类型检查由 `tsc --noEmit` 完成，效果相同。
 
 ## 技术栈
 
-React · TypeScript · Vite · Tailwind CSS v4 · Day.js · Dexie（IndexedDB）· Recharts · Vitest
+React · TypeScript · Vite · Tailwind CSS v4 · Day.js · Dexie（IndexedDB）· Recharts · Vitest · vite-plugin-pwa
 
-（后续阶段将引入 vite-plugin-pwa）
+## PWA 安装（iPhone）
+
+1. 用 Safari 打开线上地址。
+2. 点击底部「分享」→「添加到主屏幕」。
+3. 桌面出现「星愿」图标，点击即可以独立 App 方式打开。
+
+支持离线使用：首次加载后静态资源已缓存，离线可完成任务，数据保存在本地 IndexedDB。
+更新不清空本地数据（Service Worker 仅缓存静态资源）。
+
+重新生成应用图标：`npm run generate:icons`
 
 ## 部署
 
