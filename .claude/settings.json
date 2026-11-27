@@ -1,0 +1,17 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npm run *)",
+      "Bash(curl -s --retry 10 --retry-delay 1 --retry-connrefused -o /dev/null -w 'homepage: HTTP %{http_code}\\\\n' http://localhost:5173/StarReward/)",
+      "Bash(curl -s -o /dev/null -w 'main.tsx: HTTP %{http_code}\\\\n' http://localhost:5173/StarReward/src/main.tsx)",
+      "Bash(curl -s -o /dev/null -w 'Growth page module: HTTP %{http_code}\\\\n' http://localhost:5173/StarReward/src/pages/Growth/index.tsx)",
+      "Bash(netstat -ano)",
+      "Bash(taskkill //F //PID 6288)",
+      "Bash(curl -s -o /dev/null -w 'Growth module: HTTP %{http_code}\\\\n' http://localhost:5173/StarReward/src/pages/Growth/index.tsx)",
+      "Bash(curl -s http://localhost:5173/StarReward/)",
+      "Bash(git add *)",
+      "Bash(git commit *)",
+      "Bash(git push *)"
+    ]
+  }
+}

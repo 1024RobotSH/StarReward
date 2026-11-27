@@ -1,0 +1,99 @@
+import { describe, expect, it } from 'vitest'
+import { calculateDailyReward, REWARD_RULES } from '../src/engines/rewardEngine'
+
+/** 构造 n 项奖励为 rewardMinutes 分钟的任务，前 completed 项标记完成 */
+function makeTasks(
+  count: number,
+  rewardMinutes: number[],
+  completedCount: number,
+): { completed: boolean; rewardMinutes: number }[] {
+  return Array.from({ length: count }, (_, i) => ({
+    completed: i < completedCount,
+    rewardMinutes: rewardMinutes[i] ?? REWARD_RULES.baseRewardMinutes,
+  }))
+}
+
+describe('奖励计算引擎（PRD 6.5 验收矩阵）', () => {
+  it('完成 0 项任务：0 分钟，0 颗星', () => {
+    const r = calculateDailyReward([])
+    expect(r).toEqual({ completedCount: 0, taskMinutes: 0, bonusMinutes: 0, totalMinutes: 0, starEarned: 0 })
+  })
+
+  it('完成 1 项任务（2 分钟）：2 分钟，0 颗星', () => {
+    const r = calculateDailyReward(makeTasks(1, [2], 1))
+    expect(r).toEqual({ completedCount: 1, taskMinutes: 2, bonusMinutes: 0, totalMinutes: 2, starEarned: 0 })
+  })
+
+  it('完成 2 项任务（各 2 分钟）：4+5=9 分钟，0 颗星', () => {
+    const r = calculateDailyReward(makeTasks(2, [2, 2], 2))
+    expect(r).toEqual({ completedCount: 2, taskMinutes: 4, bonusMinutes: 5, totalMinutes: 9, starEarned: 0 })
+  })
+
+  it('完成 3 项任务（各 2 分钟）：6+5=11 分钟，1 颗星', () => {
+    const r = calculateDailyReward(makeTasks(3, [2, 2, 2], 3))
+    expect(r).toEqual({ completedCount: 3, taskMinutes: 6, bonusMinutes: 5, totalMinutes: 11, starEarned: 1 })
+  })
+
+  it('总奖励正好 10 分钟：不获星（严格大于才获星）', () => {
+    // 2 项任务，额外奖励 +0 与 +1：(2+0)+(2+1)+5 = 10
+    const r = calculateDailyReward(makeTasks(2, [2, 3], 2))
+    expect(r.totalMinutes).toBe(10)
+    expect(r.starEarned).toBe(0)
+  })
+
+  it('总奖励超过 10 分钟（11 分钟）：获星', () => {
+    const r = calculateDailyReward(makeTasks(3, [2, 2, 2], 3))
+    expect(r.totalMinutes).toBe(11)
+    expect(r.starEarned).toBe(1)
+  })
+
+  it('单项额外奖励 +0：任务奖励为 2 分钟', () => {
+    const r = calculateDailyReward([{ completed: true, rewardMinutes: 2 + 0 }])
+    expect(r.taskMinutes).toBe(2)
+  })
+
+  it('单项额外奖励 +1：任务奖励为 3 分钟', () => {
+    const r = calculateDailyReward([{ completed: true, rewardMinutes: 2 + 1 }])
+    expect(r.taskMinutes).toBe(3)
+  })
+
+  it('单项额外奖励 +2：任务奖励为 4 分钟', () => {
+    const r = calculateDailyReward([{ completed: true, rewardMinutes: 2 + 2 }])
+    expect(r.taskMinutes).toBe(4)
+  })
+
+  it('临时任务参与计算：1 固定 + 1 临时 = 2 项，触发 5 分钟额外奖励', () => {
+    // 固定任务与临时任务规则相同（PRD 5.1）
+    const tasks = [
+      { completed: true, rewardMinutes: 2 }, // 固定任务
+      { completed: true, rewardMinutes: 2 }, // 临时任务
+    ]
+    const r = calculateDailyReward(tasks)
+    expect(r.completedCount).toBe(2)
+    expect(r.bonusMinutes).toBe(5)
+  })
+
+  it('任务撤销：3 项完成获星后撤销 1 项，取消获星资格', () => {
+    const before = calculateDailyReward(makeTasks(3, [2, 2, 2], 3))
+    expect(before.starEarned).toBe(1)
+
+    const after = calculateDailyReward(makeTasks(3, [2, 2, 2], 2))
+    expect(after.totalMinutes).toBe(9)
+    expect(after.starEarned).toBe(0)
+  })
+
+  it('多次重复计算：相同输入得到相同结果（确定性）', () => {
+    const tasks = makeTasks(4, [2, 3, 2, 4], 4)
+    const first = calculateDailyReward(tasks)
+    const second = calculateDailyReward(tasks)
+    expect(second).toEqual(first)
+  })
+
+  it('历史任务奖励快照：引擎只使用传入的快照分钟数，不受模板修改影响', () => {
+    // 模拟：模板已改为 3 分钟，但 11 月 1 日的快照仍为 2 分钟
+    const snapshotTasks = makeTasks(3, [2, 2, 2], 3)
+    const r = calculateDailyReward(snapshotTasks)
+    expect(r.taskMinutes).toBe(6)
+    expect(r.totalMinutes).toBe(11)
+  })
+})
