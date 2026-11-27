@@ -5,6 +5,7 @@ import type { DayStatus } from '../types'
 import { dateKeysBetween, mondayIndexOf } from '../utils/calendar'
 import { addDays, todayKey } from '../utils/dateKey'
 import { recalculateDay } from './rewardService'
+import { syncDailyStar, type DailyStarSyncResult } from './starService'
 
 /**
  * 任务服务（Phase 2）：模板管理、固定任务生成、临时任务、完成/撤销、每日状态。
@@ -230,10 +231,17 @@ export async function addTempTask(
   )
 }
 
-/** 完成/撤销任务并重算当天汇总 */
-export async function setTaskCompleted(taskId: number, completed: boolean): Promise<void> {
+/**
+ * 完成/撤销任务：重算当天汇总，并同步当天获星流水（PRD 7.2）。
+ * 返回星星同步结果（'earned' 表示刚刚获星，可触发动画；
+ * needsConfirmation 表示反冲将导致负余额，需家长确认）。
+ */
+export async function setTaskCompleted(
+  taskId: number,
+  completed: boolean,
+): Promise<DailyStarSyncResult | null> {
   const task = await db.dailyTasks.get(taskId)
-  if (!task) return
+  if (!task) return null
   await db.transaction('rw', db.dailyTasks, db.dailySummaries, async () => {
     await db.dailyTasks.update(taskId, {
       completed,
@@ -242,6 +250,7 @@ export async function setTaskCompleted(taskId: number, completed: boolean): Prom
     })
     await recalculateDay(task.childId, task.date)
   })
+  return syncDailyStar(task.childId, task.date)
 }
 
 /** 修改每日状态（R3/R11：仅影响统计口径，不删除任务、不撤销奖励） */

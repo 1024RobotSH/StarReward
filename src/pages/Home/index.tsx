@@ -4,8 +4,13 @@ import { Card } from '../../components/common/Card'
 import { Sheet } from '../../components/common/Sheet'
 import { db } from '../../database/db'
 import type { DailyTaskRow } from '../../database/schema'
-import { MOCK_STAR_SUMMARY } from '../../mocks/mockData'
 import { summarizeTasks } from '../../services/rewardService'
+import {
+  confirmDailyStarRevocation,
+  getStarBalance,
+  previewUndoImpact,
+  type UndoImpact,
+} from '../../services/starService'
 import {
   addTempTask,
   getRecordForDate,
@@ -40,10 +45,15 @@ export function Home({ onOpenSettings }: Props) {
     () => (child ? getRecordForDate(child.id!, today) : undefined),
     [child?.id, today],
   )
+  const balance = useLiveQuery(
+    () => (child ? getStarBalance(child.id!) : undefined),
+    [child?.id],
+  )
 
   const [celebrate, setCelebrate] = useState(false)
   const [busy, setBusy] = useState(false)
   const [undoTask, setUndoTask] = useState<DailyTaskRow | null>(null)
+  const [undoImpact, setUndoImpact] = useState<UndoImpact | null>(null)
   const [tempSheetOpen, setTempSheetOpen] = useState(false)
   const [statusSheetOpen, setStatusSheetOpen] = useState(false)
   const [tempName, setTempName] = useState('')
@@ -54,37 +64,40 @@ export function Home({ onOpenSettings }: Props) {
   const comment = result
     ? generateAutoComment(result.completedCount, tasks!.length, status)
     : ''
-  const balance =
-    MOCK_STAR_SUMMARY.earnedTotal - MOCK_STAR_SUMMARY.spentTotal + MOCK_STAR_SUMMARY.manualAdjust
   const statusMeta = DAY_STATUS_META[status]
   const loading = !child || !tasks || !record || !result
 
   const handleToggle = async (task: DailyTaskRow) => {
     if (busy || !tasks) return
     if (!task.completed) {
-      const next = tasks.map((t) => (t.id === task.id ? { ...t, completed: true } : t))
-      const nextResult = summarizeTasks(next)
-      if (result && nextResult.starEarned === 1 && result.starEarned === 0) {
-        setCelebrate(true)
-        window.setTimeout(() => setCelebrate(false), 2200)
-      }
       setBusy(true)
       try {
-        await setTaskCompleted(task.id!, true)
+        const syncResult = await setTaskCompleted(task.id!, true)
+        if (syncResult?.state === 'earned') {
+          setCelebrate(true)
+          window.setTimeout(() => setCelebrate(false), 2200)
+        }
       } finally {
         setBusy(false)
       }
     } else {
+      setUndoImpact(null)
       setUndoTask(task)
+      void previewUndoImpact(task.id!).then(setUndoImpact)
     }
   }
 
   const confirmUndo = async () => {
-    if (!undoTask) return
+    if (!undoTask || !child) return
     setBusy(true)
     try {
-      await setTaskCompleted(undoTask.id!, false)
+      const syncResult = await setTaskCompleted(undoTask.id!, false)
+      if (syncResult?.needsConfirmation) {
+        // 星星已被使用，家长在弹窗中已确认修正（PRD 7.6）
+        await confirmDailyStarRevocation(child.id!, today)
+      }
       setUndoTask(null)
+      setUndoImpact(null)
     } finally {
       setBusy(false)
     }
@@ -130,10 +143,7 @@ export function Home({ onOpenSettings }: Props) {
           </button>
         </div>
         <div className="mt-3 inline-block rounded-full bg-white/70 px-4 py-1.5 text-base font-semibold shadow-sm">
-          ⭐ 我的星星：{balance}颗
-          <span className="ml-2 rounded-full bg-softpink px-2 py-0.5 text-[10px] font-normal text-cocoa/60">
-            演示
-          </span>
+          ⭐ 我的星星：{balance ?? '…'}颗
         </div>
         <p className="mt-3 text-lg">🌞 {child?.name ?? '小朋友'}，今天也要加油呀！</p>
         <p className="mt-1 text-sm text-cocoa/60">{formatDateKey(today)}</p>
@@ -245,11 +255,23 @@ export function Home({ onOpenSettings }: Props) {
         </section>
       </main>
 
-      {/* 撤销完成确认 */}
+      {/* 撤销完成确认（含星星影响预览，PRD 7.6） */}
       <Sheet open={undoTask !== null} title="撤销完成" onClose={() => setUndoTask(null)}>
         <p className="text-sm">
           确定撤销「{undoTask?.name}」的完成状态吗？撤销后今日奖励会重新计算。
         </p>
+        {undoImpact?.revokesStar && undoImpact.balanceAfterRevocation >= 0 && (
+          <p className="mt-2 text-sm text-rose-600">
+            ⚠️ 撤销后今日将不再满足获星条件，已获得的星星将被收回（余额变为{' '}
+            {undoImpact.balanceAfterRevocation} 颗）。
+          </p>
+        )}
+        {undoImpact?.revokesStar && undoImpact.balanceAfterRevocation < 0 && (
+          <p className="mt-2 text-sm text-rose-600">
+            ⚠️ 该星星已被兑换使用。撤销后余额将变为 {undoImpact.balanceAfterRevocation}{' '}
+            颗（负余额）。点击「撤销并确认修正」表示家长已确认此修正（PRD 7.6）。
+          </p>
+        )}
         <div className="mt-4 flex gap-3">
           <button
             type="button"
@@ -263,7 +285,9 @@ export function Home({ onOpenSettings }: Props) {
             onClick={() => void confirmUndo()}
             className="flex-1 rounded-2xl bg-sun py-3 font-bold text-cocoa shadow"
           >
-            撤销
+            {undoImpact?.revokesStar && undoImpact.balanceAfterRevocation < 0
+              ? '撤销并确认修正'
+              : '撤销'}
           </button>
         </div>
       </Sheet>

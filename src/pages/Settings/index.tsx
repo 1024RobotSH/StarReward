@@ -1,7 +1,9 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useState } from 'react'
 import { Card } from '../../components/common/Card'
+import { GiftSettingSheet } from '../../components/gift/GiftSettingSheet'
 import { Sheet } from '../../components/common/Sheet'
+import { StarAdjustSheet } from '../../components/star/StarAdjustSheet'
 import { db } from '../../database/db'
 import { updateChildProfile } from '../../services/taskService'
 import { CHILD_AVATARS } from '../../utils/constants'
@@ -18,15 +20,20 @@ type Props = {
   onResetOnboarding: () => void
 }
 
-type MenuItem = { emoji: string; label: string; description: string; action?: 'templates' }
+type MenuItem = {
+  emoji: string
+  label: string
+  description: string
+  action?: 'templates' | 'gift' | 'starAdjust'
+}
 
 const MENU_ITEMS: MenuItem[] = [
   { emoji: '📋', label: '任务模板管理', description: '创建和管理任务模板（名称、星期、奖励、启停）。', action: 'templates' },
   { emoji: '🗓️', label: '每周任务安排', description: '在任务模板中为每项任务勾选出现星期（周一至周日，决议 R2）。', action: 'templates' },
   { emoji: '⏱️', label: '默认任务奖励', description: '基础奖励固定 2 分钟；单项额外奖励可选 +0/+1/+2 分钟，在任务模板中设置。', action: 'templates' },
   { emoji: '🌟', label: '每日奖励规则', description: '完成 2 项及以上额外 +5 分钟；当日总奖励严格大于 10 分钟获 1 颗星（PRD 第六章）。' },
-  { emoji: '🎁', label: '礼物目标设置', description: '设置礼物名称与目标星星数。将在 Phase 3 实现。' },
-  { emoji: '⭐', label: '星星人工调整', description: '补偿或修正星星，每次调整均写入流水。将在 Phase 3 实现。' },
+  { emoji: '🎁', label: '礼物目标设置', description: '设置礼物名称、图标与目标星星数；新目标自动停用旧目标（R12）。', action: 'gift' },
+  { emoji: '⭐', label: '星星人工调整', description: '补偿或修正星星，每次调整必须填写原因并写入流水（PRD 7.5）。', action: 'starAdjust' },
   { emoji: '🔒', label: '家长 PIN', description: '保护家长设置与兑换操作，PIN 加盐哈希保存。将在 Phase 5 实现。' },
   { emoji: '💾', label: '数据备份与恢复', description: 'JSON 完整备份/恢复（整体替换，恢复前自动备份）。将在 Phase 5 实现。' },
   { emoji: '📄', label: 'CSV 数据导出', description: '导出任务明细、奖励汇总、星星流水与兑换历史（UTF-8 带 BOM）。将在 Phase 5 实现。' },
@@ -40,6 +47,8 @@ export function Settings({ onBack, onResetOnboarding }: Props) {
   const [profileName, setProfileName] = useState('')
   const [profileAvatar, setProfileAvatar] = useState('')
   const [savingProfile, setSavingProfile] = useState(false)
+  const [giftSheetOpen, setGiftSheetOpen] = useState(false)
+  const [adjustSheetOpen, setAdjustSheetOpen] = useState(false)
 
   const child = useLiveQuery(() => db.childProfiles.toCollection().first(), [])
 
@@ -69,6 +78,14 @@ export function Settings({ onBack, onResetOnboarding }: Props) {
   const handleMenuClick = (item: MenuItem) => {
     if (item.action === 'templates') {
       setView('templates')
+      return
+    }
+    if (item.action === 'gift') {
+      setGiftSheetOpen(true)
+      return
+    }
+    if (item.action === 'starAdjust') {
+      setAdjustSheetOpen(true)
       return
     }
     setActiveItem(item)
@@ -190,6 +207,20 @@ export function Settings({ onBack, onResetOnboarding }: Props) {
           保存
         </button>
       </Sheet>
+
+      {/* 礼物目标设置 */}
+      <GiftSettingSheet
+        open={giftSheetOpen}
+        childId={child?.id}
+        onClose={() => setGiftSheetOpen(false)}
+      />
+
+      {/* 星星人工调整 */}
+      <StarAdjustSheet
+        open={adjustSheetOpen}
+        childId={child?.id}
+        onClose={() => setAdjustSheetOpen(false)}
+      />
 
       {/* 重置引导确认 */}
       <Sheet open={resetSheetOpen} title="重新演示首次引导" onClose={() => setResetSheetOpen(false)}>

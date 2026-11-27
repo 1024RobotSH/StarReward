@@ -20,3 +20,6 @@ export const TASK_EMOJIS = ['🛏️', '📚', '🧸', '🥣', '🎨', '🚿', '
 
 /** 孩子头像备选 */
 export const CHILD_AVATARS = ['🦁', '🐰', '🐻', '🐼', '🦊', '🐨', '🐯', '🐶']
+
+/** 礼物 Emoji 备选 */
+export const GIFT_EMOJIS = ['🎁', '🧸', '📚', '🚲', '🎨', '🪀', '🧩', '🍰']

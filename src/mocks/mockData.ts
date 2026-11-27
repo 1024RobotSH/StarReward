@@ -154,35 +154,6 @@ export function getMockYearTrends(): YearTrendPoint[] {
   return points
 }
 
-/** 星星账户演示数据（Phase 3 由流水推导） */
-export const MOCK_STAR_SUMMARY = { earnedTotal: 32, spentTotal: 20, manualAdjust: 0 }
-
-/** 当前礼物目标演示数据 */
-export const MOCK_GIFT = { name: '积木玩具', emoji: '🎁', targetStars: 30 }
-
-export const MOCK_REDEMPTIONS = [
-  { id: 'r2', name: '恐龙拼图', emoji: '🦖', stars: 10, date: '2026-10-15' },
-  { id: 'r1', name: '绘本套装', emoji: '📚', stars: 10, date: '2026-09-02' },
-]
-
-export type MockStarTransaction = {
-  id: string
-  date: string
-  type: 'daily_earned' | 'gift_spent' | 'manual_add' | 'manual_deduct'
-  label: string
-  amount: number
-  balanceBefore: number
-  balanceAfter: number
-}
-
-export const MOCK_STAR_TRANSACTIONS: MockStarTransaction[] = [
-  { id: 't5', date: '2026-11-24', type: 'daily_earned', label: '每日任务获星', amount: 1, balanceBefore: 11, balanceAfter: 12 },
-  { id: 't4', date: '2026-11-21', type: 'daily_earned', label: '每日任务获星', amount: 1, balanceBefore: 10, balanceAfter: 11 },
-  { id: 't3', date: '2026-11-20', type: 'daily_earned', label: '每日任务获星', amount: 1, balanceBefore: 9, balanceAfter: 10 },
-  { id: 't2', date: '2026-10-15', type: 'gift_spent', label: '兑换·恐龙拼图', amount: -10, balanceBefore: 20, balanceAfter: 10 },
-  { id: 't1', date: '2026-10-14', type: 'daily_earned', label: '每日任务获星', amount: 1, balanceBefore: 19, balanceAfter: 20 },
-]
-
 /** 当前月演示数据的月份键（Growth 页使用） */
 export function currentMonthKey(): string {
   return monthKeyOf(todayKey())

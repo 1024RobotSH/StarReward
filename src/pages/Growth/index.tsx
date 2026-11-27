@@ -1,3 +1,4 @@
+import { useLiveQuery } from 'dexie-react-hooks'
 import { useMemo, useState } from 'react'
 import {
   Bar,
@@ -12,6 +13,7 @@ import {
   YAxis,
 } from 'recharts'
 import { Card } from '../../components/common/Card'
+import { db } from '../../database/db'
 import {
   aggregateDays,
   currentMonthKey,
@@ -19,9 +21,9 @@ import {
   getMockMonth,
   getMockWeek,
   getMockYearTrends,
-  MOCK_STAR_SUMMARY,
   type PeriodStats,
 } from '../../mocks/mockData'
+import { getSpentInMonth, getStarBalance } from '../../services/starService'
 import { DAY_STATUS_META, WEEKDAY_LABELS } from '../../utils/constants'
 import { todayKey } from '../../utils/dateKey'
 
@@ -69,6 +71,17 @@ export function Growth() {
     [period],
   )
   const dayMock = period === 'day' ? getMockDay(todayKey()) : null
+
+  // 星星账户为真实数据（Phase 3），本月兑换与余额从流水推导
+  const child = useLiveQuery(() => db.childProfiles.toCollection().first(), [])
+  const spentInMonth = useLiveQuery(
+    () => (child ? getSpentInMonth(child.id!, currentMonthKey()) : undefined),
+    [child?.id],
+  )
+  const starBalance = useLiveQuery(
+    () => (child ? getStarBalance(child.id!) : undefined),
+    [child?.id],
+  )
   const yearTrends = getMockYearTrends()
   const maxStars = Math.max(...yearTrends.map((p) => p.stars))
   const maxStarsUnique = yearTrends.filter((p) => p.stars === maxStars).length === 1
@@ -135,14 +148,8 @@ export function Growth() {
         </div>
         {period === 'month' && (
           <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm">
-            <span>本月兑换：{MOCK_STAR_SUMMARY.spentTotal}颗</span>
-            <span>
-              当前余额：
-              {MOCK_STAR_SUMMARY.earnedTotal -
-                MOCK_STAR_SUMMARY.spentTotal +
-                MOCK_STAR_SUMMARY.manualAdjust}
-              颗
-            </span>
+            <span>本月兑换：{spentInMonth ?? '…'}颗</span>
+            <span>当前余额：{starBalance ?? '…'}颗</span>
             <span>历史补录：{backfillCount}次</span>
           </div>
         )}

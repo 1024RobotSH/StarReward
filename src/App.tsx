@@ -6,6 +6,8 @@ import { Gifts } from './pages/Gifts'
 import { Home } from './pages/Home'
 import { Onboarding } from './pages/Onboarding'
 import { Settings } from './pages/Settings'
+import { migrateGiftTargetFromLocalStorage } from './services/giftService'
+import { syncDailyStar } from './services/starService'
 import { ensureTasksThrough, getOrCreateChildProfile, seedOnboarding } from './services/taskService'
 import type { ChildProfile, TabKey } from './types'
 import { todayKey } from './utils/dateKey'
@@ -21,12 +23,15 @@ function App() {
   const [tab, setTab] = useState<TabKey>('home')
   const [settingsOpen, setSettingsOpen] = useState(false)
 
-  // 打开 App 时确保孩子档案存在，并补生成任务至今天（R3）
+  // 打开 App 时：确保孩子档案存在 → 补生成任务至今天（R3）→
+  // 同步今日获星流水（治愈未完成的同步）→ 迁移引导期礼物目标
   useEffect(() => {
     if (!onboardingDone || settingsOpen) return
     void (async () => {
       const child = await getOrCreateChildProfile(profile.name, profile.avatar)
       await ensureTasksThrough(child.id!, todayKey())
+      await syncDailyStar(child.id!, todayKey())
+      await migrateGiftTargetFromLocalStorage(child.id!)
     })()
   }, [onboardingDone, settingsOpen, profile])
 

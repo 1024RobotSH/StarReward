@@ -1,24 +1,76 @@
+import { useLiveQuery } from 'dexie-react-hooks'
 import { useState } from 'react'
 import { Card } from '../../components/common/Card'
 import { ProgressBar } from '../../components/common/ProgressBar'
 import { Sheet } from '../../components/common/Sheet'
-import {
-  MOCK_GIFT,
-  MOCK_REDEMPTIONS,
-  MOCK_STAR_SUMMARY,
-  MOCK_STAR_TRANSACTIONS,
-} from '../../mocks/mockData'
+import { db } from '../../database/db'
+import { getActiveGift, listRedemptions, redeemGift } from '../../services/giftService'
+import { getStarBalance, listTransactions } from '../../services/starService'
 
 /**
- * 礼物页：星星余额与礼物兑换（PRD 3.2）。
- * Phase 1 演示数据；兑换与流水逻辑 Phase 3 实现。
+ * 礼物页（PRD 3.2）：星星余额、礼物目标、兑换、历史兑换、星星流水。
+ * 余额由流水推导（PRD 7.1），兑换与扣星在同一事务中完成（PRD 7.3）。
  */
+
+const TX_EMOJI: Record<string, string> = {
+  daily_earned: '⭐',
+  gift_spent: '🎁',
+  manual_add: '➕',
+  manual_deduct: '➖',
+  reversal: '↩️',
+  correction: '✏️',
+}
+
 export function Gifts() {
-  const balance =
-    MOCK_STAR_SUMMARY.earnedTotal - MOCK_STAR_SUMMARY.spentTotal + MOCK_STAR_SUMMARY.manualAdjust
-  const remaining = MOCK_GIFT.targetStars - balance
-  const canRedeem = balance >= MOCK_GIFT.targetStars
+  const child = useLiveQuery(() => db.childProfiles.toCollection().first(), [])
+  const balance = useLiveQuery(() => (child ? getStarBalance(child.id!) : undefined), [child?.id])
+  const gift = useLiveQuery(() => (child ? getActiveGift(child.id!) : undefined), [child?.id])
+  const redemptions = useLiveQuery(
+    () => (child ? listRedemptions(child.id!) : undefined),
+    [child?.id],
+  )
+  const transactions = useLiveQuery(
+    () => (child ? listTransactions(child.id!) : undefined),
+    [child?.id],
+  )
+
   const [redeemSheetOpen, setRedeemSheetOpen] = useState(false)
+  const [redeemError, setRedeemError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [celebrated, setCelebrated] = useState<{ name: string; emoji: string } | null>(null)
+
+  const loading =
+    !child || balance === undefined || redemptions === undefined || transactions === undefined
+  const canRedeem = gift !== undefined && balance !== undefined && balance >= gift.targetStars
+
+  const handleRedeem = async () => {
+    if (!child || !gift || busy) return
+    setBusy(true)
+    setRedeemError('')
+    try {
+      const redemption = await redeemGift(child.id!, gift.id!)
+      setRedeemSheetOpen(false)
+      setCelebrated({ name: redemption.giftNameSnapshot, emoji: gift.image || '🎁' })
+      window.setTimeout(() => setCelebrated(null), 3000)
+    } catch (error) {
+      setRedeemError(error instanceof Error ? error.message : '兑换失败')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (loading) {
+    return (
+      <div className="px-5 pt-8 pb-32">
+        <header className="mb-4">
+          <h1 className="text-xl font-bold">我的礼物</h1>
+        </header>
+        <Card>
+          <p className="text-sm text-cocoa/50">加载中…</p>
+        </Card>
+      </div>
+    )
+  }
 
   return (
     <div className="px-5 pt-8 pb-32">
@@ -26,37 +78,43 @@ export function Gifts() {
         <h1 className="text-xl font-bold">我的礼物</h1>
       </header>
 
-      {/* 星星账户 */}
+      {/* 星星账户（余额由流水推导） */}
       <Card>
         <p className="text-xs text-cocoa/60">当前星星余额</p>
         <p className="mt-1 text-4xl font-bold">⭐ {balance} 颗</p>
-        <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm text-cocoa/60">
-          <span>累计获得：{MOCK_STAR_SUMMARY.earnedTotal}颗</span>
-          <span>累计兑换：{MOCK_STAR_SUMMARY.spentTotal}颗</span>
-          <span>人工调整：{MOCK_STAR_SUMMARY.manualAdjust}颗</span>
-        </div>
+        <p className="mt-2 text-xs text-cocoa/50">余额由星星流水自动计算（PRD 7.1），跨月不清零</p>
       </Card>
 
       {/* 礼物目标 */}
       <Card className="mt-4">
-        <p className="mb-2 text-sm font-bold">
-          {MOCK_GIFT.emoji} 想要的礼物：{MOCK_GIFT.name}
-        </p>
-        <p className="mb-1 text-sm">目标星星：{MOCK_GIFT.targetStars}颗</p>
-        <ProgressBar value={balance} max={MOCK_GIFT.targetStars} />
-        <p className="mt-2 text-sm">
-          {canRedeem ? (
-            <span className="font-bold text-green-700">🌟 已达到目标，可以兑换啦！</span>
-          ) : (
-            <>
-              当前：{balance}颗 · 还差 <span className="font-bold">{remaining}颗</span>
-            </>
-          )}
-        </p>
+        {gift ? (
+          <>
+            <p className="mb-2 text-sm font-bold">
+              {gift.image || '🎁'} 想要的礼物：{gift.name}
+            </p>
+            <p className="mb-1 text-sm">目标星星：{gift.targetStars}颗</p>
+            <ProgressBar value={balance} max={gift.targetStars} />
+            <p className="mt-2 text-sm">
+              {canRedeem ? (
+                <span className="font-bold text-green-700">🌟 已达到目标，可以兑换啦！</span>
+              ) : (
+                <>
+                  当前：{balance}颗 · 还差{' '}
+                  <span className="font-bold">{gift.targetStars - balance}颗</span>
+                </>
+              )}
+            </p>
+          </>
+        ) : (
+          <p className="text-sm text-cocoa/60">
+            还没有设置礼物目标，请在 家长设置 → 礼物目标设置 中配置。
+          </p>
+        )}
         <button
           type="button"
           onClick={() => setRedeemSheetOpen(true)}
-          className="mt-3 w-full rounded-2xl bg-sun py-3 font-bold text-cocoa shadow"
+          disabled={busy}
+          className="mt-3 w-full rounded-2xl bg-sun py-3 font-bold text-cocoa shadow disabled:opacity-60"
         >
           🎁 申请兑换
         </button>
@@ -65,14 +123,20 @@ export function Gifts() {
       {/* 历史兑换 */}
       <Card className="mt-4">
         <p className="mb-2 text-sm font-bold">历史兑换</p>
-        {MOCK_REDEMPTIONS.map((item) => (
-          <div key={item.id} className="flex items-center gap-3 border-t border-cocoa/10 py-2 first:border-t-0 first:pt-0">
-            <span className="text-2xl">{item.emoji}</span>
+        {redemptions.length === 0 && (
+          <p className="text-sm text-cocoa/50">还没有兑换记录，继续加油！💪</p>
+        )}
+        {redemptions.map((item) => (
+          <div
+            key={item.id}
+            className="flex items-center gap-3 border-t border-cocoa/10 py-2 first:border-t-0 first:pt-0"
+          >
+            <span className="text-2xl">🎁</span>
             <span className="flex-1">
-              <span className="block text-sm font-semibold">{item.name}</span>
-              <span className="block text-xs text-cocoa/50">{item.date}</span>
+              <span className="block text-sm font-semibold">{item.giftNameSnapshot}</span>
+              <span className="block text-xs text-cocoa/50">{item.redeemedAt.slice(0, 10)}</span>
             </span>
-            <span className="text-sm font-bold">-{item.stars}颗</span>
+            <span className="text-sm font-bold">-{item.starsSpent}颗</span>
           </div>
         ))}
       </Card>
@@ -80,15 +144,24 @@ export function Gifts() {
       {/* 星星流水 */}
       <Card className="mt-4">
         <p className="mb-2 text-sm font-bold">星星流水</p>
-        {MOCK_STAR_TRANSACTIONS.map((tx) => (
-          <div key={tx.id} className="flex items-center gap-3 border-t border-cocoa/10 py-2 first:border-t-0 first:pt-0">
+        {transactions.length === 0 && (
+          <p className="text-sm text-cocoa/50">暂无流水记录。</p>
+        )}
+        {transactions.map((tx) => (
+          <div
+            key={tx.id}
+            className="flex items-center gap-3 border-t border-cocoa/10 py-2 first:border-t-0 first:pt-0"
+          >
+            <span className="text-xl">{TX_EMOJI[tx.type] ?? '⭐'}</span>
             <span className="flex-1">
-              <span className="block text-sm font-semibold">{tx.label}</span>
+              <span className="block text-sm font-semibold">{tx.note}</span>
               <span className="block text-xs text-cocoa/50">
                 {tx.date} · 余额 {tx.balanceBefore} → {tx.balanceAfter}
               </span>
             </span>
-            <span className={`text-sm font-bold ${tx.amount > 0 ? 'text-green-700' : 'text-cocoa/60'}`}>
+            <span
+              className={`text-sm font-bold ${tx.amount > 0 ? 'text-green-700' : 'text-cocoa/60'}`}
+            >
               {tx.amount > 0 ? '+' : ''}
               {tx.amount}颗
             </span>
@@ -96,30 +169,34 @@ export function Gifts() {
         ))}
       </Card>
 
-      {/* 兑换说明面板 */}
+      {/* 兑换确认面板 */}
       <Sheet open={redeemSheetOpen} title="申请兑换礼物" onClose={() => setRedeemSheetOpen(false)}>
-        {canRedeem ? (
+        {!gift ? (
+          <p className="text-sm">还没有设置礼物目标，请在 家长设置 → 礼物目标设置 中配置。</p>
+        ) : canRedeem ? (
           <>
             <p className="text-sm">
-              确定用 <span className="font-bold">{MOCK_GIFT.targetStars}颗</span> 星星兑换
-              「{MOCK_GIFT.name}」吗？
+              确定用 <span className="font-bold">{gift.targetStars}颗</span> 星星兑换「{gift.name}
+              」吗？
             </p>
             <p className="mt-2 text-sm">
-              兑换需要家长输入 PIN 确认，该流程将在 Phase 3 实现。
+              兑换需要家长确认（Phase 5 将要求输入 PIN），兑换后星星将被扣除。
             </p>
+            {redeemError && <p className="mt-2 text-sm text-rose-600">{redeemError}</p>}
             <button
               type="button"
-              onClick={() => setRedeemSheetOpen(false)}
-              className="mt-4 w-full rounded-2xl bg-sun py-3 font-bold text-cocoa shadow"
+              onClick={() => void handleRedeem()}
+              disabled={busy}
+              className="mt-4 w-full rounded-2xl bg-sun py-3 font-bold text-cocoa shadow disabled:opacity-60"
             >
-              演示：确认兑换
+              {busy ? '兑换中…' : '确认兑换'}
             </button>
           </>
         ) : (
           <>
             <p className="text-sm">
-              还差 <span className="font-bold">{remaining}颗</span> 星星才能兑换「{MOCK_GIFT.name}
-              」，继续加油哦！💪
+              还差 <span className="font-bold">{gift.targetStars - balance}颗</span> 星星才能兑换「
+              {gift.name}」，继续加油哦！💪
             </p>
             <p className="mt-2 text-sm">每完成 2 项以上任务，一天最多可以获得 1 颗星星。</p>
             <button
@@ -132,6 +209,20 @@ export function Gifts() {
           </>
         )}
       </Sheet>
+
+      {/* 兑换成功庆祝 */}
+      {celebrated && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40"
+          onClick={() => setCelebrated(null)}
+        >
+          <div className="animate-pop rounded-3xl bg-cream p-8 text-center shadow-xl">
+            <p className="text-6xl">{celebrated.emoji}</p>
+            <p className="mt-3 text-xl font-bold">兑换成功！</p>
+            <p className="mt-1 text-sm text-cocoa/60">「{celebrated.name}」已加入礼物记录 🎉</p>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
