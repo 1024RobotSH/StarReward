@@ -14,8 +14,8 @@ export const REWARD_RULES = {
   baseTaskMinutes: 2,
   /** 单个任务的额外奖励可选值（分钟）：0/1/2/3，最长 3 分钟 */
   taskExtraOptions: [0, 1, 2, 3] as const,
-  /** 创建任务时默认的额外奖励（分钟） */
-  defaultTaskExtraMinutes: 2,
+  /** 创建任务时默认的额外奖励（分钟，0 = 完成即基础 2 分钟） */
+  defaultTaskExtraMinutes: 0,
   /** 基础奖励（分钟）：完成 2 项及以上 */
   multiTaskBonusMinutes: 5,
   /** 触发基础奖励的最少完成任务数 */
