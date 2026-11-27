@@ -17,6 +17,9 @@ export type ChildProfileRow = {
   updatedAt: string
 }
 
+/** 任务状态（R19）：未完成 / 完成 / 取消（无法完成，不计入统计） */
+export type TaskStatus = 'pending' | 'done' | 'cancelled'
+
 /** 任务模板 */
 export type TaskTemplateRow = {
   id?: number
@@ -24,7 +27,7 @@ export type TaskTemplateRow = {
   name: string
   category: string
   emoji: string
-  /** 任务奖励（分钟，1-3；完成时的默认值，R18） */
+  /** 任务额外奖励（分钟，0-3；完成时自动应用，之后可调整，R19） */
   rewardMinutes: number
   /** 出现星期：0-6，周一=0（R2） */
   weekdays: number[]
@@ -47,7 +50,7 @@ export type DailyRecordRow = {
   isBackfilled: boolean
 }
 
-/** 每日任务（奖励快照 + 完成时确认的实际奖励，R18） */
+/** 每日任务（奖励快照 + 状态 + 完成时的实际额外奖励，R19） */
 export type DailyTaskRow = {
   id?: number
   childId: number
@@ -56,11 +59,12 @@ export type DailyTaskRow = {
   name: string
   category: string
   emoji: string
-  /** 生成时任务奖励快照（分钟，1-3，完成时默认值） */
+  /** 生成时任务额外奖励快照（分钟，0-3，完成时自动应用） */
   rewardMinutesSnapshot: number
-  /** 完成时的实际奖励分钟数（0-3，完成时由家长确认；未完成为 null，R18） */
-  completedRewardMinutes: number | null
-  completed: boolean
+  /** 任务状态：pending（未完成）/ done（完成）/ cancelled（取消） */
+  status: TaskStatus
+  /** 完成时的实际额外奖励分钟数（0-3；未完成/取消为 null） */
+  completedExtraMinutes: number | null
   completedAt: string | null
   source: 'fixed' | 'temp'
   sourceTemplateId: number | null

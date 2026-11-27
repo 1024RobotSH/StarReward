@@ -23,7 +23,7 @@ export function TemplateFormSheet({ open, initial, childId, onClose }: Props) {
   const [emoji, setEmoji] = useState(initial?.emoji ?? '📚')
   const [category, setCategory] = useState(initial?.category ?? TASK_CATEGORIES[0])
   const [rewardMinutes, setRewardMinutes] = useState(
-    initial?.rewardMinutes ?? REWARD_RULES.defaultRewardMinutes,
+    initial?.rewardMinutes ?? REWARD_RULES.defaultTaskExtraMinutes,
   )
   const [weekdays, setWeekdays] = useState<number[]>(
     initial?.weekdays ?? [0, 1, 2, 3, 4, 5, 6],
@@ -121,9 +121,11 @@ export function TemplateFormSheet({ open, initial, childId, onClose }: Props) {
         ))}
       </div>
 
-      <p className="mt-3 mb-1 text-sm font-semibold">任务奖励（完成时默认，最多 3 分钟）</p>
+      <p className="mt-3 mb-1 text-sm font-semibold">
+        额外奖励（完成时自动应用，每项任务另有基础 2 分钟）
+      </p>
       <div className="flex gap-2">
-        {REWARD_RULES.rewardOptions.map((minutes) => (
+        {REWARD_RULES.taskExtraOptions.map((minutes) => (
           <button
             key={minutes}
             type="button"
@@ -132,7 +134,7 @@ export function TemplateFormSheet({ open, initial, childId, onClose }: Props) {
               rewardMinutes === minutes ? 'bg-sun text-cocoa' : 'bg-white text-cocoa/60'
             }`}
           >
-            {minutes} 分钟
+            +{minutes}分
           </button>
         ))}
       </div>

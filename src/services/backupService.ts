@@ -34,6 +34,11 @@ function clampReward(value: unknown): number {
   return Math.max(1, Math.min(3, Math.round(Number(value) || 2)))
 }
 
+/** 额外奖励换算（0-3 封顶，R19） */
+function clampExtra(value: unknown): number {
+  return Math.max(0, Math.min(3, Math.round(Number(value) || 0)))
+}
+
 export type BackupPayload = {
   format: string
   version: number
@@ -197,18 +202,21 @@ export async function restoreBackup(payload: BackupPayload): Promise<void> {
     throw new Error(`备份校验失败：${validation.errors.join('；')}`)
   }
   const data = payload.data
+  // dbVersion < 4 的旧备份使用旧奖励模型，需要换算（R18/R19）
+  const isLegacyBackup = payload.dbVersion < 4
   await db.transaction('rw', ALL_TABLES, async () => {
     await Promise.all(ALL_TABLES.map((table) => table.clear()))
     await db.childProfiles.bulkAdd(data.childProfiles)
-    // 兼容旧版备份：缺少奖励字段的模板按旧字段换算（R18）
     await db.taskTemplates.bulkAdd(
       data.taskTemplates.map((raw) => {
         const row = raw as unknown as Record<string, unknown>
         const legacy = Number(row.baseReward ?? 0) + Number(row.extraReward ?? 0)
+        const value =
+          typeof raw.rewardMinutes === 'number' ? raw.rewardMinutes : clampReward(legacy)
+        // 旧模型 rewardMinutes 为完成总时长（1-3）→ 换算为额外奖励（0-1）
         return {
           ...raw,
-          rewardMinutes:
-            typeof raw.rewardMinutes === 'number' ? raw.rewardMinutes : clampReward(legacy),
+          rewardMinutes: isLegacyBackup ? clampExtra(value - 2) : clampExtra(value),
         } as TaskTemplateRow
       }),
     )
@@ -219,22 +227,32 @@ export async function restoreBackup(payload: BackupPayload): Promise<void> {
         dayBonusMinutes: record.dayBonusMinutes ?? 0,
       })),
     )
-    // 兼容 v1/v2 备份：任务按旧字段换算奖励快照与完成奖励（R18）
     await db.dailyTasks.bulkAdd(
       data.dailyTasks.map((raw) => {
         const row = raw as unknown as Record<string, unknown>
         const legacy = Number(row.baseRewardSnapshot ?? 0) + Number(row.extraRewardSnapshot ?? 0)
+        const wasCompleted = Boolean(row.completed ?? raw.status === 'done')
+        const legacyTotal = row.completedRewardMinutes ?? (wasCompleted ? clampReward(legacy) : null)
+        const snapshotValue =
+          typeof raw.rewardMinutesSnapshot === 'number'
+            ? raw.rewardMinutesSnapshot
+            : clampReward(legacy)
         return {
           ...raw,
-          rewardMinutesSnapshot:
-            typeof raw.rewardMinutesSnapshot === 'number'
-              ? raw.rewardMinutesSnapshot
-              : clampReward(legacy),
-          completedRewardMinutes:
-            typeof raw.completedRewardMinutes === 'number'
-              ? raw.completedRewardMinutes
-              : raw.completed
-                ? clampReward(legacy)
+          rewardMinutesSnapshot: isLegacyBackup
+            ? clampExtra(snapshotValue - 2)
+            : clampExtra(snapshotValue),
+          status:
+            raw.status === 'done' || raw.status === 'pending' || raw.status === 'cancelled'
+              ? raw.status
+              : wasCompleted
+                ? ('done' as const)
+                : ('pending' as const),
+          completedExtraMinutes:
+            typeof raw.completedExtraMinutes === 'number'
+              ? clampExtra(raw.completedExtraMinutes)
+              : typeof legacyTotal === 'number'
+                ? clampExtra(legacyTotal - 2)
                 : null,
         } as DailyTaskRow
       }),
@@ -297,19 +315,24 @@ function yesNo(value: boolean): string {
   return value ? '是' : '否'
 }
 
+const TASK_STATUS_LABELS: Record<string, string> = {
+  pending: '未完成',
+  done: '完成',
+  cancelled: '已取消',
+}
+
 export async function buildDailyTasksCsv(): Promise<string> {
   const tasks = await db.dailyTasks.toArray()
   tasks.sort((a, b) => a.date.localeCompare(b.date))
   return buildCsv(
-    ['日期', '任务名称', '分类', '来源', '任务奖励', '完成奖励', '是否完成', '完成时间', '是否补录'],
+    ['日期', '任务名称', '分类', '来源', '状态', '额外奖励', '完成时间', '是否补录'],
     tasks.map((t) => [
       t.date,
       t.name,
       t.category,
       t.source === 'fixed' ? '固定' : '临时',
-      t.rewardMinutesSnapshot,
-      t.completedRewardMinutes ?? '',
-      yesNo(t.completed),
+      TASK_STATUS_LABELS[t.status] ?? t.status,
+      t.completedExtraMinutes ?? t.rewardMinutesSnapshot,
       t.completedAt ?? '',
       yesNo(t.isBackfilled),
     ]),

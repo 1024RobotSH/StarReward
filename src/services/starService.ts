@@ -196,7 +196,7 @@ export async function confirmDailyStarRevocation(childId: number, date: string):
 /** 预览撤销某任务对星星的影响（撤销确认弹窗使用） */
 export async function previewUndoImpact(taskId: number): Promise<UndoImpact> {
   const task = await db.dailyTasks.get(taskId)
-  if (!task || !task.completed) return { revokesStar: false, balanceAfterRevocation: 0 }
+  if (!task || task.status !== 'done') return { revokesStar: false, balanceAfterRevocation: 0 }
   const dayTasks = await db.dailyTasks
     .where('[childId+date]')
     .equals([task.childId, task.date])
@@ -206,7 +206,7 @@ export async function previewUndoImpact(taskId: number): Promise<UndoImpact> {
     .equals([task.childId, task.date])
     .first()
   const simulated = summarizeTasks(
-    dayTasks.map((t) => (t.id === taskId ? { ...t, completed: false } : t)),
+    dayTasks.map((t) => (t.id === taskId ? { ...t, status: 'pending' as const } : t)),
     record?.dayBonusMinutes ?? 0,
   )
   const earn = await findActiveEarn(task.childId, task.date)

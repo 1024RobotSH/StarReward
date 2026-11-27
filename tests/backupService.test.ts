@@ -9,7 +9,7 @@ import {
   type BackupPayload,
 } from '../src/services/backupService'
 import { getStarBalance, manualAdjustStars } from '../src/services/starService'
-import { ensureTasksThrough, setTaskCompleted } from '../src/services/taskService'
+import { ensureTasksThrough, setTaskStatus } from '../src/services/taskService'
 import { setGiftTarget, redeemGift } from '../src/services/giftService'
 import { setParentComment } from '../src/services/commentService'
 
@@ -36,7 +36,7 @@ async function makeTemplate(childId: number, name = '测试任务'): Promise<num
     name,
     category: '生活',
     emoji: '📚',
-    rewardMinutes: 2,
+    rewardMinutes: 0,
     weekdays: [0, 1, 2, 3, 4, 5, 6],
     enabled: true,
     createdAt: FIXED_NOW,
@@ -56,7 +56,7 @@ async function seedFullData(): Promise<number> {
     .where('[childId+date]')
     .equals([childId, '2026-11-27'])
     .toArray()
-  for (const task of tasks) await setTaskCompleted(task.id!, true)
+  for (const task of tasks) await setTaskStatus(task.id!, 'done')
   expect(await getStarBalance(childId)).toBe(1)
   await setParentComment(childId, '2026-11-27', '宝贝真棒')
   await manualAdjustStars(childId, { amount: 2, reason: '测试调整' })
@@ -229,8 +229,8 @@ describe('CSV 导出（R10）', () => {
       category: '生活',
       emoji: '✨',
       rewardMinutesSnapshot: 2,
-      completedRewardMinutes: 2,
-      completed: true,
+      status: 'done',
+      completedExtraMinutes: 2,
       completedAt: '2026-11-27T10:00:00.000Z',
       source: 'temp',
       sourceTemplateId: null,

@@ -3,41 +3,41 @@ import { Sheet } from '../common/Sheet'
 import { REWARD_RULES } from '../../engines/rewardEngine'
 
 /**
- * 完成任务弹窗（R18）：确认是否奖励，并选择本次奖励时长。
- * 单个任务奖励最多 3 分钟；可选「不给奖励」。
+ * 单任务奖励调整面板（R19）：
+ * 每项任务基础 2 分钟，家长可额外给 0-3 分钟奖励（完成后调整）。
  */
 
-export type CompleteTaskInfo = {
+export type TaskRewardInfo = {
   name: string
   emoji: string
-  rewardMinutesSnapshot: number
+  currentExtraMinutes: number
 }
 
 type Props = {
   open: boolean
-  task: CompleteTaskInfo | null
+  task: TaskRewardInfo | null
   busy: boolean
   onClose: () => void
-  onConfirm: (rewardMinutes: number) => void
+  onConfirm: (extraMinutes: number) => void
 }
 
-export function CompleteTaskSheet({ open, task, busy, onClose, onConfirm }: Props) {
-  const [choice, setChoice] = useState<number>(REWARD_RULES.defaultRewardMinutes)
+export function TaskRewardSheet({ open, task, busy, onClose, onConfirm }: Props) {
+  const [choice, setChoice] = useState(0)
 
   useEffect(() => {
     if (open && task) {
-      setChoice(task.rewardMinutesSnapshot)
+      setChoice(task.currentExtraMinutes)
     }
   }, [open, task])
 
   return (
-    <Sheet open={open && task !== null} title="完成任务" onClose={onClose}>
+    <Sheet open={open && task !== null} title="调整任务奖励" onClose={onClose}>
       <p className="text-sm">
-        {task?.emoji} {task?.name} 完成啦！是否给予奖励？
+        {task?.emoji} {task?.name}：每项任务基础 {REWARD_RULES.baseTaskMinutes} 分钟，可额外奖励（最多 3 分钟）。
       </p>
-      <p className="mt-3 mb-1 text-sm font-semibold">本次奖励时长（最多 3 分钟）</p>
+      <p className="mt-3 mb-1 text-sm font-semibold">额外奖励时长</p>
       <div className="flex gap-2">
-        {REWARD_RULES.rewardOptions.map((minutes) => (
+        {REWARD_RULES.taskExtraOptions.map((minutes) => (
           <button
             key={minutes}
             type="button"
@@ -46,19 +46,13 @@ export function CompleteTaskSheet({ open, task, busy, onClose, onConfirm }: Prop
               choice === minutes ? 'bg-sun text-cocoa' : 'bg-white text-cocoa/60'
             }`}
           >
-            {minutes} 分钟
+            +{minutes}分
           </button>
         ))}
       </div>
-      <button
-        type="button"
-        onClick={() => setChoice(0)}
-        className={`mt-2 w-full rounded-2xl py-2.5 text-sm font-bold shadow-sm ${
-          choice === 0 ? 'bg-cocoa/20 text-cocoa' : 'bg-white text-cocoa/40'
-        }`}
-      >
-        不给奖励
-      </button>
+      <p className="mt-3 text-sm">
+        该任务合计：<span className="font-bold">{REWARD_RULES.baseTaskMinutes + choice} 分钟</span>
+      </p>
       <div className="mt-4 flex gap-3">
         <button
           type="button"
@@ -73,7 +67,7 @@ export function CompleteTaskSheet({ open, task, busy, onClose, onConfirm }: Prop
           disabled={busy}
           className="flex-1 rounded-2xl bg-sun py-3 font-bold text-cocoa shadow disabled:opacity-60"
         >
-          确认完成
+          保存
         </button>
       </div>
     </Sheet>

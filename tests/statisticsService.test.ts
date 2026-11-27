@@ -15,7 +15,7 @@ import {
   addTempTask,
   deleteTask,
   ensureTasksThrough,
-  setTaskCompleted,
+  setTaskStatus,
 } from '../src/services/taskService'
 
 /**
@@ -41,7 +41,7 @@ async function makeTemplate(childId: number, name = '测试任务'): Promise<num
     name,
     category: '生活',
     emoji: '📚',
-    rewardMinutes: 2,
+    rewardMinutes: 0,
     weekdays: [0, 1, 2, 3, 4, 5, 6],
     enabled: true,
     createdAt: FIXED_NOW,
@@ -115,7 +115,7 @@ describe('删除任务与星星修正', () => {
       .where('[childId+date]')
       .equals([childId, '2026-11-27'])
       .toArray()
-    for (const task of fixed) await setTaskCompleted(task.id!, true)
+    for (const task of fixed) await setTaskStatus(task.id!, 'done')
     expect(await getStarBalance(childId)).toBe(1)
     // 删除一项已完成任务(9 分钟) → 反冲
     const syncResult = await deleteTask(fixed[0].id!)
@@ -137,7 +137,7 @@ describe('家长点评（PRD 第十一章）', () => {
       .where('[childId+date]')
       .equals([childId, '2026-11-27'])
       .toArray()
-    await setTaskCompleted(task.id!, true)
+    await setTaskStatus(task.id!, 'done')
     const after = await getDailyComment(childId, '2026-11-27')
     expect(after.autoComment).toContain('🌟')
   })
@@ -151,7 +151,7 @@ describe('家长点评（PRD 第十一章）', () => {
       .where('[childId+date]')
       .equals([childId, '2026-11-27'])
       .toArray()
-    await setTaskCompleted(task.id!, true)
+    await setTaskStatus(task.id!, 'done')
     const comment = await getDailyComment(childId, '2026-11-27')
     expect(comment.parentComment).toBe('宝贝今天特别棒！')
     expect(comment.autoComment).toContain('🌟')
@@ -192,7 +192,7 @@ describe('年度趋势（PRD 10.4）', () => {
       .where('[childId+date]')
       .equals([childId, '2026-11-27'])
       .toArray()
-    for (const task of tasks) await setTaskCompleted(task.id!, true)
+    for (const task of tasks) await setTaskStatus(task.id!, 'done')
     const trend = await getYearTrend(childId, '2026')
     expect(trend).toHaveLength(11) // 2026-01 至 2026-11
     const nov = trend.find((p) => p.monthKey === '2026-11')!

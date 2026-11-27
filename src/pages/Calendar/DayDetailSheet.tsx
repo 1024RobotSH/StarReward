@@ -2,7 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useRef, useState } from 'react'
 import { Sheet } from '../../components/common/Sheet'
 import { PinGateSheet } from '../../components/parent/PinGateSheet'
-import { CompleteTaskSheet, type CompleteTaskInfo } from '../../components/task/CompleteTaskSheet'
+import { TaskRewardSheet, type TaskRewardInfo } from '../../components/task/TaskRewardSheet'
 import type { DailyTaskRow } from '../../database/schema'
 import { REWARD_RULES } from '../../engines/rewardEngine'
 import { getDailyComment, setParentComment, syncDailyComment } from '../../services/commentService'
@@ -20,7 +20,7 @@ import {
   getTasksForDate,
   setDayBonus,
   setDayStatus,
-  setTaskCompleted,
+  setTaskStatus,
 } from '../../services/taskService'
 import type { DayStatus } from '../../types'
 import { DAY_STATUS_META } from '../../utils/constants'
@@ -70,9 +70,9 @@ export function DayDetailSheet({ childId, dateKey, onClose }: Props) {
   const [gateOpen, setGateOpen] = useState(false)
   const [dayBonusSheetOpen, setDayBonusSheetOpen] = useState(false)
   const [dayBonusCorrection, setDayBonusCorrection] = useState<number | null>(null)
-  const [completeTask, setCompleteTask] = useState<CompleteTaskInfo | null>(null)
+  const [rewardTask, setRewardTask] = useState<TaskRewardInfo | null>(null)
   const pendingOp = useRef<(() => void) | null>(null)
-  const pendingCompleteRef = useRef<number | null>(null)
+  const pendingRewardRef = useRef<number | null>(null)
 
   /** 家长操作门禁：设置家长 PIN 后需验证（未设置时仅确认弹窗保护） */
   const requireParent = (op: () => void) => {
@@ -119,46 +119,77 @@ export function DayDetailSheet({ childId, dateKey, onClose }: Props) {
   }
 
   const result = summarizeTasks(tasks, record?.dayBonusMinutes ?? 0)
+  const activeCount = tasks.filter((t) => t.status !== 'cancelled').length
+  const cancelledCount = tasks.length - activeCount
   const isPast = dateKey < todayKey()
   const isBackfilled = record?.isBackfilled || tasks.some((t) => t.isBackfilled)
   const status = record?.dayStatus ?? 'normal'
   const statusMeta = DAY_STATUS_META[status]
   const displayComment = comment?.parentComment || comment?.autoComment || ''
 
-  const handleToggle = (task: DailyTaskRow) => {
+  /** 完成：直接完成（基础 2 分钟 + 任务默认奖励，R19） */
+  const handleComplete = async (task: DailyTaskRow) => {
     if (busy) return
-    if (!task.completed) {
-      // R18：完成任务先确认是否奖励与奖励时长
-      pendingCompleteRef.current = task.id!
-      setCompleteTask({
-        name: task.name,
-        emoji: task.emoji,
-        rewardMinutesSnapshot: task.rewardMinutesSnapshot,
-      })
-      return
-    }
-    setUndoImpact(null)
-    setUndoTask(task)
-    void previewUndoImpact(task.id!).then(setUndoImpact)
-  }
-
-  const confirmComplete = async (rewardMinutes: number) => {
-    const taskId = pendingCompleteRef.current
-    if (taskId === null || busy) return
     setBusy(true)
     try {
-      await setTaskCompleted(taskId, true, rewardMinutes)
-      setCompleteTask(null)
+      await setTaskStatus(task.id!, 'done')
     } finally {
       setBusy(false)
     }
   }
 
-  const confirmUndo = async () => {
-    if (!undoTask) return
+  const handleCancel = async (task: DailyTaskRow) => {
+    if (busy) return
     setBusy(true)
     try {
-      const syncResult = await setTaskCompleted(undoTask.id!, false)
+      await setTaskStatus(task.id!, 'cancelled')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const handleRestore = async (task: DailyTaskRow) => {
+    if (busy) return
+    setBusy(true)
+    try {
+      await setTaskStatus(task.id!, 'pending')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const openRewardSheet = (task: DailyTaskRow) => {
+    pendingRewardRef.current = task.id!
+    setRewardTask({
+      name: task.name,
+      emoji: task.emoji,
+      currentExtraMinutes: task.completedExtraMinutes ?? task.rewardMinutesSnapshot,
+    })
+  }
+
+  const confirmReward = async (extraMinutes: number) => {
+    const taskId = pendingRewardRef.current
+    if (taskId === null || busy) return
+    setBusy(true)
+    try {
+      await setTaskStatus(taskId, 'done', extraMinutes)
+      setRewardTask(null)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const openUndo = (task: DailyTaskRow) => {
+    setUndoImpact(null)
+    setUndoTask(task)
+    void previewUndoImpact(task.id!).then(setUndoImpact)
+  }
+
+  const confirmUndo = async () => {
+    if (!undoTask || childId === undefined) return
+    setBusy(true)
+    try {
+      const syncResult = await setTaskStatus(undoTask.id!, 'pending')
       if (syncResult?.needsConfirmation) {
         await confirmDailyStarRevocation(childId, undoTask.date)
       }
@@ -253,8 +284,9 @@ export function DayDetailSheet({ childId, dateKey, onClose }: Props) {
       </div>
 
       <p className="mb-1 text-sm font-semibold">
-        完成任务 {result.completedCount}/{tasks.length} · 未完成{' '}
-        {tasks.length - result.completedCount}
+        完成任务 {result.completedCount}/{activeCount} · 未完成{' '}
+        {activeCount - result.completedCount}
+        {cancelledCount > 0 && <span className="ml-2 font-normal text-cocoa/50">已取消 {cancelledCount}</span>}
       </p>
 
       {tasks.length === 0 && (
@@ -262,18 +294,18 @@ export function DayDetailSheet({ childId, dateKey, onClose }: Props) {
       )}
 
       <div className="flex flex-col gap-1.5">
-        {tasks.map((task) => (
-          <div
-            key={task.id}
-            className={`flex items-center gap-2 rounded-2xl px-3 py-2 text-sm shadow-sm ${
-              task.completed ? 'bg-softgreen/50' : 'bg-white'
-            }`}
-          >
-            <button
-              type="button"
-              onClick={() => void handleToggle(task)}
-              disabled={busy}
-              className="flex flex-1 items-center gap-2 text-left"
+        {tasks.map((task) => {
+          const cancelled = task.status === 'cancelled'
+          const done = task.status === 'done'
+          const minutes = done
+            ? REWARD_RULES.baseTaskMinutes + (task.completedExtraMinutes ?? 0)
+            : REWARD_RULES.baseTaskMinutes + task.rewardMinutesSnapshot
+          return (
+            <div
+              key={task.id}
+              className={`flex items-center gap-2 rounded-2xl px-3 py-2 text-sm shadow-sm ${
+                cancelled ? 'bg-white/40 opacity-60' : done ? 'bg-softgreen/50' : 'bg-white'
+              }`}
             >
               <span>{task.emoji}</span>
               <span className="flex-1">
@@ -283,31 +315,78 @@ export function DayDetailSheet({ childId, dateKey, onClose }: Props) {
                     临时
                   </span>
                 )}
+                {cancelled && <span className="ml-1 text-xs text-cocoa/40">已取消</span>}
               </span>
-              <span className="text-cocoa/60">
-                {task.completed ? task.completedRewardMinutes : task.rewardMinutesSnapshot}分
-              </span>
-              <span className={task.completed ? 'font-bold text-green-700' : 'text-cocoa/40'}>
-                {task.completed ? '✓' : '完成'}
-              </span>
-            </button>
-            {task.source === 'temp' && (
-              <button
-                type="button"
-                onClick={() => openDelete(task)}
-                disabled={busy}
-                className="rounded-full bg-white px-2 py-0.5 text-xs text-cocoa/50"
-                aria-label={`删除任务 ${task.name}`}
-              >
-                ✕
-              </button>
-            )}
-          </div>
-        ))}
+              <span className="text-cocoa/60">{minutes}分</span>
+              {!done && !cancelled && (
+                <span className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => void handleComplete(task)}
+                    disabled={busy}
+                    className="rounded-full bg-sun px-3 py-1 text-xs font-bold text-cocoa shadow-sm"
+                  >
+                    完成
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => requireParent(() => void handleCancel(task))}
+                    disabled={busy}
+                    className="text-xs text-cocoa/40"
+                  >
+                    取消
+                  </button>
+                </span>
+              )}
+              {done && (
+                <span className="flex items-center gap-1.5">
+                  <span className="font-bold text-green-700">✓</span>
+                  <button
+                    type="button"
+                    onClick={() => requireParent(() => openRewardSheet(task))}
+                    disabled={busy}
+                    className="text-xs text-cocoa/50"
+                  >
+                    +奖励
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => requireParent(() => openUndo(task))}
+                    disabled={busy}
+                    className="text-xs text-cocoa/50"
+                  >
+                    撤销
+                  </button>
+                </span>
+              )}
+              {cancelled && (
+                <button
+                  type="button"
+                  onClick={() => requireParent(() => void handleRestore(task))}
+                  disabled={busy}
+                  className="rounded-full bg-white px-3 py-1 text-xs text-cocoa/60 shadow-sm"
+                >
+                  恢复
+                </button>
+              )}
+              {task.source === 'temp' && (
+                <button
+                  type="button"
+                  onClick={() => requireParent(() => openDelete(task))}
+                  disabled={busy}
+                  className="rounded-full bg-white px-2 py-0.5 text-xs text-cocoa/50"
+                  aria-label={`删除任务 ${task.name}`}
+                >
+                  ✕
+                </button>
+              )}
+            </div>
+          )
+        })}
       </div>
 
-      <div className="mt-3 rounded-2xl bg-softblue p-3 text-sm">
-        <div className="flex items-center justify-between">
+      <div className="mt-3 rounded-2xl bg-white p-3 text-sm shadow-sm">
+        <div className="mb-2 flex items-center justify-between">
           <p className="font-semibold">奖励明细</p>
           <button
             type="button"
@@ -317,11 +396,30 @@ export function DayDetailSheet({ childId, dateKey, onClose }: Props) {
             ⚡ 当天奖励
           </button>
         </div>
-        <p className="mt-1">任务奖励：{result.taskMinutes}分钟</p>
-        <p>多任务奖励：{result.bonusMinutes - result.dayBonusMinutes}分钟</p>
-        <p>当天奖励：{result.dayBonusMinutes}分钟</p>
-        <p className="font-bold">总奖励：{result.totalMinutes}分钟</p>
-        <p className="mt-1">{result.starEarned === 1 ? '🌟 获得一颗星星' : '未获得星星'}</p>
+        <div className="flex flex-col gap-1.5">
+          <div className="flex items-center gap-2 rounded-xl bg-softblue px-3 py-2">
+            <span className="text-base">🏆</span>
+            <span className="flex-1 text-xs text-cocoa/60">基础奖励（完成 2 项及以上 +5）</span>
+            <span className="font-bold">{result.baseBonusMinutes}分钟</span>
+          </div>
+          <div className="flex items-center gap-2 rounded-xl bg-softgreen px-3 py-2">
+            <span className="text-base">✅</span>
+            <span className="flex-1 text-xs text-cocoa/60">任务时长（每项基础 2 分钟 + 任务奖励）</span>
+            <span className="font-bold">{result.taskMinutes}分钟</span>
+          </div>
+          <div className="flex items-center gap-2 rounded-xl bg-sun/40 px-3 py-2">
+            <span className="text-base">⚡</span>
+            <span className="flex-1 text-xs text-cocoa/60">当天奖励（最多 5 分钟）</span>
+            <span className="font-bold">{result.dayBonusMinutes}分钟</span>
+          </div>
+        </div>
+        <div className="mt-2 flex items-center justify-between border-t border-cocoa/10 pt-2">
+          <span className="font-bold">总奖励</span>
+          <span className="text-base font-bold">{result.totalMinutes}分钟</span>
+        </div>
+        <p className="mt-1 text-center">
+          {result.starEarned === 1 ? '🌟 获得一颗星星' : '未获得星星'}
+        </p>
       </div>
 
       <div className="mt-3 flex items-start gap-2">
@@ -461,18 +559,18 @@ export function DayDetailSheet({ childId, dateKey, onClose }: Props) {
         <p className="text-sm text-cocoa/60">
           为这一天设置一份整体奖励，不计入单项任务；当天至少完成 1 项任务时计入总时长。
         </p>
-        <div className="mt-3 flex gap-2">
+        <div className="mt-3 grid grid-cols-3 gap-2">
           {REWARD_RULES.dayBonusOptions.map((minutes) => (
             <button
               key={minutes}
               type="button"
               onClick={() => void handleSetDayBonus(minutes)}
               disabled={busy}
-              className={`flex-1 rounded-2xl py-3 text-sm font-bold shadow-sm disabled:opacity-60 ${
+              className={`rounded-2xl py-3 text-sm font-bold shadow-sm disabled:opacity-60 ${
                 (record?.dayBonusMinutes ?? 0) === minutes ? 'bg-sun text-cocoa' : 'bg-white text-cocoa/60'
               }`}
             >
-              {minutes === 0 ? '无' : `+${minutes}分`}
+              {minutes} 分钟
             </button>
           ))}
         </div>
@@ -528,13 +626,13 @@ export function DayDetailSheet({ childId, dateKey, onClose }: Props) {
         </button>
       </Sheet>
 
-      {/* 完成任务：确认是否奖励与奖励时长（R18） */}
-      <CompleteTaskSheet
-        open={completeTask !== null}
-        task={completeTask}
+      {/* 调整单任务奖励（R19，家长操作） */}
+      <TaskRewardSheet
+        open={rewardTask !== null}
+        task={rewardTask}
         busy={busy}
-        onClose={() => setCompleteTask(null)}
-        onConfirm={(rewardMinutes) => void confirmComplete(rewardMinutes)}
+        onClose={() => setRewardTask(null)}
+        onConfirm={(extraMinutes) => void confirmReward(extraMinutes)}
       />
 
       {/* 家长 PIN 门禁（PRD 14.2） */}

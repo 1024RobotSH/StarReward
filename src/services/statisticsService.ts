@@ -154,5 +154,9 @@ export async function getMonthCategoryStats(
     .where('[childId+date]')
     .between([childId, `${monthKey}-01`], [childId, `${monthKey}-31`], true, true)
     .toArray()
-  return computeCategoryStats(tasks.map((t) => ({ category: t.category, completed: t.completed })))
+  return computeCategoryStats(
+    tasks
+      .filter((t) => t.status !== 'cancelled')
+      .map((t) => ({ category: t.category, completed: t.status === 'done' })),
+  )
 }

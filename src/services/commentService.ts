@@ -20,8 +20,10 @@ async function computeAutoComment(childId: number, date: string): Promise<string
     db.dailyTasks.where('[childId+date]').equals([childId, date]).toArray(),
     db.dailyRecords.where('[childId+date]').equals([childId, date]).first(),
   ])
-  const completedCount = tasks.filter((t) => t.completed).length
-  return generateAutoComment(completedCount, tasks.length, record?.dayStatus ?? 'normal')
+  // R19：已取消任务不计入计划与完成
+  const activeTasks = tasks.filter((t) => t.status !== 'cancelled')
+  const completedCount = activeTasks.filter((t) => t.status === 'done').length
+  return generateAutoComment(completedCount, activeTasks.length, record?.dayStatus ?? 'normal')
 }
 
 /**

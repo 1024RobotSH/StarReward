@@ -115,6 +115,9 @@ console.log('[3] 运行时异常数:', runtimeErrors.length, runtimeErrors.slice
 const passed =
   !hasFatal &&
   home.includes('今日任务') &&
+  home.includes('基础奖励') &&
+  home.includes('任务时长') &&
+  home.includes('当天奖励') &&
   home.includes('记录') &&
   home.includes('我的') &&
   runtimeErrors.length === 0

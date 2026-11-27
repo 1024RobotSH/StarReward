@@ -32,7 +32,8 @@
       "Bash(node scripts/verify-home.mjs)",
       "Bash(grep -oE 'id=\"root\">.{0,100}')",
       "Bash(grep -oE 'id=\"root\">.{0,80}')",
-      "Bash(python -)"
+      "Bash(python -)",
+      "Bash(grep -oE 'id=\"root\">.{0,60}')"
     ]
   }
 }

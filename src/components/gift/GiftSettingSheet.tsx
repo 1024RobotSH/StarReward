@@ -46,7 +46,7 @@ export function GiftSettingSheet({ open, childId, onClose }: Props) {
   }
 
   return (
-    <Sheet open={open} title="礼物目标设置" onClose={onClose}>
+    <Sheet open={open} title="目标礼物" onClose={onClose}>
       <label className="mb-1 block text-sm font-semibold">🎁 想要的礼物</label>
       <input
         type="text"

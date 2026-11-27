@@ -106,10 +106,10 @@ export function Growth() {
   const lastIndex = chartData.length - 1
 
   const tiles = [
-    { label: '完成率', value: `${stats?.rate ?? 0}%` },
-    { label: '获得星星', value: `${stats?.stars ?? 0}颗` },
-    { label: '奖励分钟', value: `${stats?.totalMinutes ?? 0}分` },
-    { label: '正常学习日', value: `${stats?.normalDays ?? 0}天` },
+    { label: '完成率', value: `${stats?.rate ?? 0}%`, emoji: '📈', bg: 'bg-softblue' },
+    { label: '获得星星', value: `${stats?.stars ?? 0}颗`, emoji: '⭐', bg: 'bg-softpink' },
+    { label: '奖励分钟', value: `${stats?.totalMinutes ?? 0}分`, emoji: '⏱️', bg: 'bg-softgreen' },
+    { label: '正常学习日', value: `${stats?.normalDays ?? 0}天`, emoji: '📚', bg: 'bg-white/60' },
   ]
 
   const renderLastDot = (props: { cx?: number; cy?: number; index?: number; payload?: { completionRate?: number } }) => {
@@ -146,11 +146,14 @@ export function Growth() {
         </div>
       </header>
 
-      {/* 统计瓦片 */}
+      {/* 统计瓦片（分色显示，R19） */}
       <div className="grid grid-cols-2 gap-3">
         {tiles.map((tile) => (
-          <Card key={tile.label} className="p-3">
-            <p className="text-xs text-cocoa/60">{tile.label}</p>
+          <Card key={tile.label} className={`p-3 ${tile.bg}`}>
+            <p className="flex items-center gap-1.5 text-xs text-cocoa/60">
+              <span>{tile.emoji}</span>
+              {tile.label}
+            </p>
             <p className="mt-1 text-2xl font-bold">{tile.value}</p>
           </Card>
         ))}

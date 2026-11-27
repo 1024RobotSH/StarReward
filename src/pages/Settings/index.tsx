@@ -26,7 +26,7 @@ type MenuItem = {
 
 const MENU_ITEMS: MenuItem[] = [
   { emoji: '📋', label: '任务管理', description: '创建和管理任务：名称、图标、分类、出现星期与奖励（1-3 分钟）。', action: 'templates' },
-  { emoji: '🎁', label: '礼物目标设置', description: '设置礼物名称、图标与目标星星数；新目标自动停用旧目标。', action: 'gift' },
+  { emoji: '🎁', label: '目标礼物', description: '设置礼物名称、图标与目标星星数；新目标自动停用旧目标。', action: 'gift' },
   { emoji: '📜', label: '操作日志', description: '查看任务、补录、状态、星星调整等操作记录及修改前后数据。', action: 'logs' },
   { emoji: '🔒', label: '家长 PIN', description: '设置、修改或关闭家长 PIN，加盐哈希保存，不写入备份。', action: 'pin' },
   { emoji: '💾', label: '数据备份与恢复', description: 'JSON 完整备份与整体替换恢复，校验通过后执行，恢复前自动备份。', action: 'backup' },

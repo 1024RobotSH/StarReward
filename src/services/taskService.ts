@@ -1,5 +1,5 @@
 import { db } from '../database/db'
-import type { ChildProfileRow, DailyRecordRow, DailyTaskRow, TaskTemplateRow } from '../database/schema'
+import type { ChildProfileRow, DailyRecordRow, DailyTaskRow, TaskStatus, TaskTemplateRow } from '../database/schema'
 import { REWARD_RULES } from '../engines/rewardEngine'
 import type { DayStatus } from '../types'
 import { dateKeysBetween, mondayIndexOf } from '../utils/calendar'
@@ -109,8 +109,8 @@ export async function ensureTasksThrough(childId: number, throughDate: string): 
             category: template.category,
             emoji: template.emoji,
             rewardMinutesSnapshot: template.rewardMinutes,
-            completedRewardMinutes: null,
-            completed: false,
+            status: 'pending',
+            completedExtraMinutes: null,
             completedAt: null,
             source: 'fixed',
             sourceTemplateId: template.id,
@@ -186,8 +186,8 @@ export async function addTempTask(
       const isBackfilled = date < todayKey()
       const now = nowIso()
       const snapshot = Math.max(
-        1,
-        Math.min(3, Math.round(input.rewardMinutes ?? REWARD_RULES.defaultRewardMinutes)),
+        0,
+        Math.min(3, Math.round(input.rewardMinutes ?? 0)),
       )
       const row = {
         childId,
@@ -197,8 +197,8 @@ export async function addTempTask(
         category: '临时',
         emoji: input.emoji ?? '✨',
         rewardMinutesSnapshot: snapshot,
-        completedRewardMinutes: null,
-        completed: false,
+        status: 'pending' as const,
+        completedExtraMinutes: null,
         completedAt: null,
         source: 'temp' as const,
         sourceTemplateId: null,
@@ -228,37 +228,51 @@ export async function addTempTask(
  * needsConfirmation 表示反冲将导致负余额，需家长确认）。
  */
 /**
- * 完成/撤销任务（R18）：
- * - 完成时传入本次奖励时长（1-3 分钟，0 = 不给奖励）；未传时用默认 2 分钟。
- * - 撤销时清空完成奖励。
+ * 设置任务状态（R19）：pending（未完成）/ done（完成）/ cancelled（取消）。
+ * - 完成：每项基础 2 分钟 + 额外奖励（0-3 分钟，未传时用任务快照默认值）。
+ * - 撤销 / 取消 / 恢复：清空完成奖励。
  * 随后重算当天汇总并同步获星流水。
  */
-export async function setTaskCompleted(
+export async function setTaskStatus(
   taskId: number,
-  completed: boolean,
-  rewardMinutes?: number,
+  status: TaskStatus,
+  extraMinutes?: number,
 ): Promise<DailyStarSyncResult | null> {
   const task = await db.dailyTasks.get(taskId)
   if (!task) return null
-  await db.transaction('rw', db.dailyTasks, db.dailySummaries, db.dailyRecords, async () => {
-    if (completed) {
-      const value = Math.max(0, Math.min(3, Math.round(rewardMinutes ?? REWARD_RULES.defaultRewardMinutes)))
-      await db.dailyTasks.update(taskId, {
-        completed: true,
-        completedAt: nowIso(),
-        completedRewardMinutes: value,
-        updatedAt: nowIso(),
-      })
-    } else {
-      await db.dailyTasks.update(taskId, {
-        completed: false,
-        completedAt: null,
-        completedRewardMinutes: null,
-        updatedAt: nowIso(),
-      })
-    }
-    await recalculateDay(task.childId, task.date)
-  })
+  await db.transaction(
+    'rw',
+    db.dailyTasks,
+    db.dailySummaries,
+    db.dailyRecords,
+    db.operationLogs,
+    async () => {
+      if (status === 'done') {
+        const value = Math.max(
+          0,
+          Math.min(3, Math.round(extraMinutes ?? task.rewardMinutesSnapshot ?? 0)),
+        )
+        await db.dailyTasks.update(taskId, {
+          status,
+          completedAt: nowIso(),
+          completedExtraMinutes: value,
+          updatedAt: nowIso(),
+        })
+      } else {
+        await db.dailyTasks.update(taskId, {
+          status,
+          completedAt: null,
+          completedExtraMinutes: null,
+          updatedAt: nowIso(),
+        })
+        if (task.status !== status) {
+          const action = status === 'cancelled' ? 'task_cancel' : 'task_restore'
+          await writeLog(task.childId, action, 'DailyTask', taskId, task, null, task.date)
+        }
+      }
+      await recalculateDay(task.childId, task.date)
+    },
+  )
   return syncDailyStar(task.childId, task.date)
 }
 
@@ -373,7 +387,7 @@ export async function seedOnboarding(
         name: template.name,
         category: '习惯',
         emoji: template.emoji,
-        rewardMinutes: REWARD_RULES.defaultRewardMinutes,
+        rewardMinutes: REWARD_RULES.defaultTaskExtraMinutes,
         weekdays: [0, 1, 2, 3, 4, 5, 6],
         enabled: true,
         createdAt: now,

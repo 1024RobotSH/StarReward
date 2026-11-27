@@ -12,7 +12,7 @@ import {
   getTasksForDate,
   setDayBonus,
   setDayStatus,
-  setTaskCompleted,
+  setTaskStatus,
   updateTemplate,
 } from '../src/services/taskService'
 
@@ -41,7 +41,7 @@ async function makeTemplate(childId: number, overrides: Partial<TaskTemplateRow>
     name: '测试任务',
     category: '生活',
     emoji: '📚',
-    rewardMinutes: 2,
+    rewardMinutes: 0,
     weekdays: [0, 1, 2, 3, 4, 5, 6],
     enabled: true,
     createdAt: FIXED_NOW,
@@ -107,9 +107,10 @@ describe('奖励快照（PRD 5.4）', () => {
     await updateTemplate(templateId, { rewardMinutes: 3 })
     const tasks = await getTasksForDate(childId, '2026-11-27')
     expect(tasks[0].rewardMinutesSnapshot).toBe(2)
-    await setTaskCompleted(tasks[0].id!, true)
+    await setTaskStatus(tasks[0].id!, 'done')
     const summary = await recalculateDay(childId, '2026-11-27')
-    expect(summary.taskMinutes).toBe(2) // 仍按快照 2 分钟计算
+    // 基础 2 + 快照额外 2 = 4，模板后来改为 3 不影响已生成任务
+    expect(summary.taskMinutes).toBe(4)
   })
 
   it('删除模板不影响已生成任务', async () => {
@@ -130,11 +131,11 @@ describe('完成与撤销（PRD 6.4 / 19.1）', () => {
     await ensureTasksThrough(childId, '2026-11-27')
     const tasks = await getTasksForDate(childId, '2026-11-27')
     expect(tasks).toHaveLength(3)
-    for (const task of tasks) await setTaskCompleted(task.id!, true)
+    for (const task of tasks) await setTaskStatus(task.id!, 'done')
     let summary = await recalculateDay(childId, '2026-11-27')
     expect(summary.totalMinutes).toBe(11)
     expect(summary.starEarned).toBe(1)
-    await setTaskCompleted(tasks[0].id!, false)
+    await setTaskStatus(tasks[0].id!, 'pending')
     summary = await recalculateDay(childId, '2026-11-27')
     expect(summary.totalMinutes).toBe(9)
     expect(summary.starEarned).toBe(0)
@@ -147,8 +148,8 @@ describe('完成与撤销（PRD 6.4 / 19.1）', () => {
     await ensureTasksThrough(childId, '2026-11-27')
     const tasks = await getTasksForDate(childId, '2026-11-27')
     // 完成时分别确认 2 分与 3 分：2+3+5 = 10
-    await setTaskCompleted(tasks[0].id!, true, 2)
-    await setTaskCompleted(tasks[1].id!, true, 3)
+    await setTaskStatus(tasks[0].id!, 'done', 0)
+    await setTaskStatus(tasks[1].id!, 'done', 1)
     const summary = await recalculateDay(childId, '2026-11-27')
     expect(summary.totalMinutes).toBe(10)
     expect(summary.starEarned).toBe(0)
@@ -159,9 +160,9 @@ describe('完成与撤销（PRD 6.4 / 19.1）', () => {
     await makeTemplate(childId)
     await ensureTasksThrough(childId, '2026-11-27')
     const [task] = await getTasksForDate(childId, '2026-11-27')
-    await setTaskCompleted(task.id!, true)
-    await setTaskCompleted(task.id!, false)
-    await setTaskCompleted(task.id!, true)
+    await setTaskStatus(task.id!, 'done')
+    await setTaskStatus(task.id!, 'pending')
+    await setTaskStatus(task.id!, 'done')
     const summary = await recalculateDay(childId, '2026-11-27')
     expect(summary.completedCount).toBe(1)
     expect(summary.totalMinutes).toBe(2)
@@ -176,8 +177,8 @@ describe('临时任务（PRD 5.1）', () => {
     const tempId = await addTempTask(childId, '2026-11-27', { name: '帮妈妈浇花' })
     const all = await getTasksForDate(childId, '2026-11-27')
     const fixed = all.find((t) => t.source === 'fixed')!
-    await setTaskCompleted(fixed.id!, true)
-    await setTaskCompleted(tempId, true)
+    await setTaskStatus(fixed.id!, 'done')
+    await setTaskStatus(tempId, 'done')
     const summary = await recalculateDay(childId, '2026-11-27')
     expect(summary.completedCount).toBe(2)
     expect(summary.bonusMinutes).toBe(5)
@@ -226,40 +227,47 @@ describe('孩子档案与模板', () => {
   })
 })
 
-describe('当天整体奖励（R17）', () => {
-  it('完成 1 项任务 + 当天奖励 10 分钟 = 12 分钟 → 获星', async () => {
+describe('当天整体奖励（R17/R19：0-5 分钟）', () => {
+  it('完成 1 项任务（2 分钟）+ 当天奖励 4 = 6 分钟 → 未获星', async () => {
     const childId = await makeChild('2026-11-26')
     await makeTemplate(childId)
     await ensureTasksThrough(childId, '2026-11-27')
-    const syncResult = await setDayBonus(childId, '2026-11-27', 10)
+    const syncResult = await setDayBonus(childId, '2026-11-27', 4)
     expect(syncResult?.state).toBe('none')
     const [task] = await getTasksForDate(childId, '2026-11-27')
-    const earned = await setTaskCompleted(task.id!, true)
-    expect(earned?.state).toBe('earned')
+    const earned = await setTaskStatus(task.id!, 'done')
+    expect(earned?.state).toBe('none') // 2+4=6 未达 10
     const summary = await recalculateDay(childId, '2026-11-27')
-    expect(summary.totalMinutes).toBe(12)
-    expect(summary.bonusMinutes).toBe(10)
+    expect(summary.totalMinutes).toBe(6)
+    const record = await db.dailyRecords
+      .where('[childId+date]')
+      .equals([childId, '2026-11-27'])
+      .first()
+    expect(record?.dayBonusMinutes).toBe(4)
   })
 
   it('未完成任务时当天奖励不计入', async () => {
     const childId = await makeChild('2026-11-26')
     await makeTemplate(childId)
     await ensureTasksThrough(childId, '2026-11-27')
-    await setDayBonus(childId, '2026-11-27', 15)
+    await setDayBonus(childId, '2026-11-27', 5)
     const summary = await recalculateDay(childId, '2026-11-27')
     expect(summary.totalMinutes).toBe(0)
     expect(summary.starEarned).toBe(0)
   })
 
-  it('调低当天奖励导致不达标时反冲获星', async () => {
+  it('提高当天奖励可触发获星，调低则反冲', async () => {
     const childId = await makeChild('2026-11-26')
-    await makeTemplate(childId)
+    await makeTemplate(childId, { name: '任务A' })
+    await makeTemplate(childId, { name: '任务B' })
+    await makeTemplate(childId, { name: '任务C' })
     await ensureTasksThrough(childId, '2026-11-27')
-    const [task] = await getTasksForDate(childId, '2026-11-27')
-    await setTaskCompleted(task.id!, true) // 2 分钟，未获星
-    const earned = await setDayBonus(childId, '2026-11-27', 9) // 2+9=11 → 获星
+    const tasks = await getTasksForDate(childId, '2026-11-27')
+    await setTaskStatus(tasks[0].id!, 'done') // 2 分钟
+    await setTaskStatus(tasks[1].id!, 'done') // 4+5=9，未获星
+    const earned = await setDayBonus(childId, '2026-11-27', 5) // 9+5=14 → 获星
     expect(earned?.state).toBe('earned')
-    const revoked = await setDayBonus(childId, '2026-11-27', 8) // 2+8=10 → 反冲
+    const revoked = await setDayBonus(childId, '2026-11-27', 1) // 9+1=10 → 反冲
     expect(revoked?.state).toBe('revoked')
   })
 

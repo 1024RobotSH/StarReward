@@ -11,7 +11,7 @@ import {
   replayBalances,
   syncDailyStar,
 } from '../src/services/starService'
-import { ensureTasksThrough, setTaskCompleted } from '../src/services/taskService'
+import { ensureTasksThrough, setTaskStatus } from '../src/services/taskService'
 
 /**
  * 星星账户集成测试（PRD 第十九章 19.2 + 决议 R5）。
@@ -36,7 +36,7 @@ async function makeTemplate(childId: number, overrides: Record<string, unknown> 
     name: '测试任务',
     category: '生活',
     emoji: '📚',
-    rewardMinutes: 2,
+    rewardMinutes: 0,
     weekdays: [0, 1, 2, 3, 4, 5, 6],
     enabled: true,
     createdAt: FIXED_NOW,
@@ -57,7 +57,7 @@ async function makeEarningDay(): Promise<{ childId: number; taskIds: number[] }>
     .where('[childId+date]')
     .equals([childId, '2026-11-27'])
     .toArray()
-  for (const task of tasks) await setTaskCompleted(task.id!, true)
+  for (const task of tasks) await setTaskStatus(task.id!, 'done')
   return { childId, taskIds: tasks.map((t) => t.id!) }
 }
 
@@ -79,11 +79,11 @@ describe('每日获星（PRD 7.2）', () => {
       .equals([childId, '2026-11-27'])
       .toArray()
     // 完成前 2 项：9 分钟，不获星
-    await setTaskCompleted(tasks[0].id!, true)
-    await setTaskCompleted(tasks[1].id!, true)
+    await setTaskStatus(tasks[0].id!, 'done')
+    await setTaskStatus(tasks[1].id!, 'done')
     expect(await getStarBalance(childId)).toBe(0)
     // 完成第 3 项：11 分钟，获星
-    const result = await setTaskCompleted(tasks[2].id!, true)
+    const result = await setTaskStatus(tasks[2].id!, 'done')
     expect(result?.state).toBe('earned')
     expect(await getStarBalance(childId)).toBe(1)
     const txs = await listTransactions(childId)
@@ -113,8 +113,8 @@ describe('每日获星（PRD 7.2）', () => {
       .equals([childId, '2026-11-27'])
       .toArray()
     // 完成时分别确认 2 分与 3 分：2+3+5 = 10
-    await setTaskCompleted(tasks[0].id!, true, 2)
-    await setTaskCompleted(tasks[1].id!, true, 3)
+    await setTaskStatus(tasks[0].id!, 'done', 0)
+    await setTaskStatus(tasks[1].id!, 'done', 1)
     expect(await recalculateDay(childId, '2026-11-27')).toMatchObject({
       totalMinutes: 10,
       starEarned: 0,
@@ -128,7 +128,7 @@ describe('撤销反冲与修正（PRD 7.6 / 19.1）', () => {
   it('撤销后不满足条件：自动反冲，余额归零，流水完整', async () => {
     const { childId, taskIds } = await makeEarningDay()
     expect(await getStarBalance(childId)).toBe(1)
-    const result = await setTaskCompleted(taskIds[0], false)
+    const result = await setTaskStatus(taskIds[0], 'pending')
     expect(result?.state).toBe('revoked')
     expect(await getStarBalance(childId)).toBe(0)
     const txs = await listTransactions(childId)
@@ -141,9 +141,9 @@ describe('撤销反冲与修正（PRD 7.6 / 19.1）', () => {
 
   it('反冲后重新完成：创建新获星流水，余额恢复', async () => {
     const { childId, taskIds } = await makeEarningDay()
-    await setTaskCompleted(taskIds[0], false)
+    await setTaskStatus(taskIds[0], 'pending')
     expect(await getStarBalance(childId)).toBe(0)
-    const result = await setTaskCompleted(taskIds[0], true)
+    const result = await setTaskStatus(taskIds[0], 'done')
     expect(result?.state).toBe('earned')
     expect(await getStarBalance(childId)).toBe(1)
     const txs = await listTransactions(childId)
@@ -172,7 +172,7 @@ describe('撤销反冲与修正（PRD 7.6 / 19.1）', () => {
       note: '测试花费',
       createdAt: '2026-11-27T12:00:00.000Z',
     })
-    const result = await setTaskCompleted(taskIds[0], false)
+    const result = await setTaskStatus(taskIds[0], 'pending')
     expect(result?.needsConfirmation).toBe(true)
     // 未确认前：获星仍活跃，余额仍为 0
     expect(await getStarBalance(childId)).toBe(0)
@@ -244,7 +244,7 @@ describe('撤销预览（撤销确认弹窗用）', () => {
       .where('[childId+date]')
       .equals([childId, '2026-11-27'])
       .toArray()
-    await setTaskCompleted(task.id!, true)
+    await setTaskStatus(task.id!, 'done')
     const impact = await previewUndoImpact(task.id!)
     expect(impact.revokesStar).toBe(false)
   })
