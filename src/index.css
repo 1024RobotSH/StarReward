@@ -1,0 +1,15 @@
+@import "tailwindcss";
+
+/* 绘本卡通风格配色（PRD 4.1） */
+@theme {
+  --color-cream: #fff7e8;
+  --color-sun: #ffd54f;
+  --color-softpink: #ffe1ea;
+  --color-softblue: #e1f0ff;
+  --color-softgreen: #e5f6df;
+  --color-cocoa: #6b4f3a;
+}
+
+body {
+  -webkit-tap-highlight-color: transparent;
+}
