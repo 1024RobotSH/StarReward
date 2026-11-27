@@ -169,7 +169,7 @@ export function TemplateFormSheet({ open, initial, childId, onClose }: Props) {
       </div>
 
       <p className="mt-3 text-xs text-cocoa/50">
-        修改只影响之后生成的任务，已生成任务按当时快照计算（PRD 5.4）
+        修改只影响之后生成的任务，已生成任务按当时的设置计算
       </p>
 
       <div className="mt-4 flex gap-3">

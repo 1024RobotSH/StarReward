@@ -86,8 +86,7 @@ export function BackupSheet({ open, childId, onClose }: Props) {
   return (
     <Sheet open={open} title="数据备份与恢复" onClose={onClose}>
       <p className="text-sm text-cocoa/60">
-        IndexedDB 属于浏览器本地存储，清理网站数据、浏览器数据或设备丢失都可能造成数据丢失，
-        请定期导出备份（PRD 13.4）。
+        IndexedDB 属于浏览器本地存储，清理网站数据、浏览器数据或设备丢失都可能造成数据丢失，请定期导出备份。
       </p>
 
       <button
@@ -138,7 +137,7 @@ export function BackupSheet({ open, childId, onClose }: Props) {
           备份导出时间：{pendingPayload?.exportedAt.slice(0, 19).replace('T', ' ')}
         </p>
         <p className="mt-2 text-sm text-rose-600">
-          ⚠️ 恢复将用备份内容整体替换当前全部数据，此操作不可撤销（R7）。执行前会自动下载一份当前数据备份。
+          ⚠️ 恢复将用备份内容整体替换当前全部数据，此操作不可撤销。执行前会自动下载一份当前数据备份。
         </p>
         <div className="mt-4 flex gap-3">
           <button

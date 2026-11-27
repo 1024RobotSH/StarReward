@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Sheet } from '../../components/common/Sheet'
 import { PinGateSheet } from '../../components/parent/PinGateSheet'
 import type { DailyTaskRow } from '../../database/schema'
+import { REWARD_RULES } from '../../engines/rewardEngine'
 import { getDailyComment, setParentComment, syncDailyComment } from '../../services/commentService'
 import { hasPin, isParentUnlocked } from '../../services/pinService'
 import { summarizeTasks } from '../../services/rewardService'
@@ -16,6 +17,7 @@ import {
   deleteTask,
   getRecordForDate,
   getTasksForDate,
+  setDayBonus,
   setDayStatus,
   setTaskCompleted,
 } from '../../services/taskService'
@@ -68,9 +70,11 @@ export function DayDetailSheet({ childId, dateKey, onClose }: Props) {
   const [tempExtra, setTempExtra] = useState(0)
   const [commentText, setCommentText] = useState('')
   const [gateOpen, setGateOpen] = useState(false)
+  const [dayBonusSheetOpen, setDayBonusSheetOpen] = useState(false)
+  const [dayBonusCorrection, setDayBonusCorrection] = useState<number | null>(null)
   const pendingOp = useRef<(() => void) | null>(null)
 
-  /** 家长操作门禁（PRD 14.2：修改历史任务、删除重要记录等需家长确认） */
+  /** 家长操作门禁：设置家长 PIN 后需验证（未设置时仅确认弹窗保护） */
   const requireParent = (op: () => void) => {
     if (hasPin() && !isParentUnlocked()) {
       pendingOp.current = op
@@ -78,6 +82,31 @@ export function DayDetailSheet({ childId, dateKey, onClose }: Props) {
       return
     }
     op()
+  }
+
+  const handleSetDayBonus = async (minutes: number) => {
+    if (busy || childId === undefined || !dateKey) return
+    setBusy(true)
+    try {
+      const syncResult = await setDayBonus(childId, dateKey, minutes)
+      setDayBonusSheetOpen(false)
+      if (syncResult?.needsConfirmation) {
+        setDayBonusCorrection(minutes)
+      }
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const confirmDayBonusCorrection = async () => {
+    if (childId === undefined || !dateKey) return
+    setBusy(true)
+    try {
+      await confirmDailyStarRevocation(childId, dateKey)
+      setDayBonusCorrection(null)
+    } finally {
+      setBusy(false)
+    }
   }
 
   if (!dateKey) return null
@@ -89,7 +118,7 @@ export function DayDetailSheet({ childId, dateKey, onClose }: Props) {
     )
   }
 
-  const result = summarizeTasks(tasks)
+  const result = summarizeTasks(tasks, record?.dayBonusMinutes ?? 0)
   const isPast = dateKey < todayKey()
   const isBackfilled = record?.isBackfilled || tasks.some((t) => t.isBackfilled)
   const status = record?.dayStatus ?? 'normal'
@@ -216,9 +245,7 @@ export function DayDetailSheet({ childId, dateKey, onClose }: Props) {
       </p>
 
       {tasks.length === 0 && (
-        <p className="mb-2 text-sm text-cocoa/50">
-          这一天还没有任务记录。点击「+ 添加任务」补录（PRD 9.3）。
-        </p>
+        <p className="mb-2 text-sm text-cocoa/50">这一天还没有任务记录。点击「+ 添加任务」补录。</p>
       )}
 
       <div className="flex flex-col gap-1.5">
@@ -265,8 +292,19 @@ export function DayDetailSheet({ childId, dateKey, onClose }: Props) {
       </div>
 
       <div className="mt-3 rounded-2xl bg-softblue p-3 text-sm">
-        <p>任务奖励：{result.taskMinutes}分钟</p>
-        <p>额外奖励：{result.bonusMinutes}分钟</p>
+        <div className="flex items-center justify-between">
+          <p className="font-semibold">奖励明细</p>
+          <button
+            type="button"
+            onClick={() => requireParent(() => setDayBonusSheetOpen(true))}
+            className="rounded-full bg-white px-3 py-1 text-xs shadow-sm"
+          >
+            ⚡ 当天奖励
+          </button>
+        </div>
+        <p className="mt-1">任务奖励：{result.taskMinutes}分钟</p>
+        <p>多任务奖励：{result.bonusMinutes - result.dayBonusMinutes}分钟</p>
+        <p>当天奖励：{result.dayBonusMinutes}分钟</p>
         <p className="font-bold">总奖励：{result.totalMinutes}分钟</p>
         <p className="mt-1">{result.starEarned === 1 ? '🌟 获得一颗星星' : '未获得星星'}</p>
       </div>
@@ -296,7 +334,7 @@ export function DayDetailSheet({ childId, dateKey, onClose }: Props) {
         {undoImpact?.revokesStar && undoImpact.balanceAfterRevocation < 0 && (
           <p className="mt-2 text-sm text-rose-600">
             ⚠️ 该星星已被兑换使用。撤销后余额将变为 {undoImpact.balanceAfterRevocation}{' '}
-            颗（负余额）。点击「撤销并确认修正」表示家长已确认此修正（PRD 7.6）。
+            颗（负余额）。点击「撤销并确认修正」表示家长已确认此修正。
           </p>
         )}
         <div className="mt-4 flex gap-3">
@@ -322,7 +360,7 @@ export function DayDetailSheet({ childId, dateKey, onClose }: Props) {
       {/* 删除临时任务确认 */}
       <Sheet open={deleteTarget !== null} title="删除任务" onClose={() => setDeleteTarget(null)}>
         <p className="text-sm">
-          确定删除任务「{deleteTarget?.name}」吗？删除后当日奖励会重新计算（PRD 21.1.10）。
+          确定删除任务「{deleteTarget?.name}」吗？删除后当日奖励会重新计算。
         </p>
         {deleteImpact?.revokesStar && (
           <p className="mt-2 text-sm text-rose-600">
@@ -377,9 +415,7 @@ export function DayDetailSheet({ childId, dateKey, onClose }: Props) {
           ))}
         </div>
         {isPast && (
-          <p className="mt-3 text-xs text-cocoa/50">
-            该日期早于今天，将作为补录记录保存并写入操作日志（PRD 9.3）
-          </p>
+          <p className="mt-3 text-xs text-cocoa/50">该日期早于今天，将作为补录记录保存并写入操作日志</p>
         )}
         <button
           type="button"
@@ -412,9 +448,64 @@ export function DayDetailSheet({ childId, dateKey, onClose }: Props) {
             )
           })}
         </div>
-        <p className="mt-3 text-xs text-cocoa/50">
-          状态仅影响统计口径，不删除任务、不撤销奖励（决议 R3/R11，PRD 8.3）
+        <p className="mt-3 text-xs text-cocoa/50">状态仅影响统计口径，不删除任务、不撤销奖励</p>
+      </Sheet>
+
+      {/* 当天奖励设置（R17） */}
+      <Sheet
+        open={dayBonusSheetOpen}
+        title="当天整体奖励"
+        onClose={() => setDayBonusSheetOpen(false)}
+      >
+        <p className="text-sm text-cocoa/60">
+          为这一天设置一份整体奖励，不计入单项任务；当天至少完成 1 项任务时计入总时长。
         </p>
+        <div className="mt-3 flex gap-2">
+          {REWARD_RULES.dayBonusOptions.map((minutes) => (
+            <button
+              key={minutes}
+              type="button"
+              onClick={() => void handleSetDayBonus(minutes)}
+              disabled={busy}
+              className={`flex-1 rounded-2xl py-3 text-sm font-bold shadow-sm disabled:opacity-60 ${
+                (record?.dayBonusMinutes ?? 0) === minutes ? 'bg-sun text-cocoa' : 'bg-white text-cocoa/60'
+              }`}
+            >
+              {minutes === 0 ? '无' : `+${minutes}分`}
+            </button>
+          ))}
+        </div>
+        <p className="mt-3 text-xs text-cocoa/50">
+          当前：{(record?.dayBonusMinutes ?? 0) === 0 ? '无当天奖励' : `${record?.dayBonusMinutes} 分钟`}
+        </p>
+      </Sheet>
+
+      {/* 当天奖励修正确认（星星已被使用时） */}
+      <Sheet
+        open={dayBonusCorrection !== null}
+        title="确认星星修正"
+        onClose={() => setDayBonusCorrection(null)}
+      >
+        <p className="text-sm text-rose-600">
+          ⚠️ 调低当天奖励后，这一天将不再满足获星条件，但该星星已被兑换使用，修正后余额可能为负。
+          点击「确认修正」表示家长已确认。
+        </p>
+        <div className="mt-4 flex gap-3">
+          <button
+            type="button"
+            onClick={() => setDayBonusCorrection(null)}
+            className="flex-1 rounded-2xl bg-white py-3 font-bold text-cocoa/60 shadow-sm"
+          >
+            取消
+          </button>
+          <button
+            type="button"
+            onClick={() => void confirmDayBonusCorrection()}
+            className="flex-1 rounded-2xl bg-sun py-3 font-bold text-cocoa shadow"
+          >
+            确认修正
+          </button>
+        </div>
       </Sheet>
 
       {/* 编辑家长点评 */}

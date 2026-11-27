@@ -44,9 +44,7 @@ export function CsvExportSheet({ open, onClose }: Props) {
 
   return (
     <Sheet open={open} title="CSV 数据导出" onClose={onClose}>
-      <p className="text-sm text-cocoa/60">
-        导出为 CSV 文件（UTF-8 带 BOM），可用 Excel 打开查看（R10）。
-      </p>
+      <p className="text-sm text-cocoa/60">导出为 CSV 文件，可用 Excel 打开查看。</p>
       <div className="mt-3 flex flex-col gap-2">
         {items.map((item) => (
           <button

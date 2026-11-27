@@ -49,7 +49,7 @@ export async function updateChildProfile(
   await writeLog(id, 'child_update', 'ChildProfile', id, before, { ...before, ...patch })
 }
 
-/** 获取或创建某天的每日记录（默认正常学习日） */
+/** 获取或创建某天的每日记录（默认正常学习日，无当天额外奖励） */
 async function ensureDailyRecord(childId: number, date: string): Promise<DailyRecordRow> {
   const existing = await db.dailyRecords.where('[childId+date]').equals([childId, date]).first()
   if (existing) return existing
@@ -58,6 +58,7 @@ async function ensureDailyRecord(childId: number, date: string): Promise<DailyRe
     childId,
     date,
     dayStatus: 'normal',
+    dayBonusMinutes: 0,
     note: '',
     createdAt: now,
     updatedAt: now,
@@ -228,7 +229,7 @@ export async function setTaskCompleted(
 ): Promise<DailyStarSyncResult | null> {
   const task = await db.dailyTasks.get(taskId)
   if (!task) return null
-  await db.transaction('rw', db.dailyTasks, db.dailySummaries, async () => {
+  await db.transaction('rw', db.dailyTasks, db.dailySummaries, db.dailyRecords, async () => {
     await db.dailyTasks.update(taskId, {
       completed,
       completedAt: completed ? nowIso() : null,
@@ -237,6 +238,37 @@ export async function setTaskCompleted(
     await recalculateDay(task.childId, task.date)
   })
   return syncDailyStar(task.childId, task.date)
+}
+
+/** 设置当天整体奖励（R17）：不计入单项任务，至少完成 1 项任务时计入总时长 */
+export async function setDayBonus(
+  childId: number,
+  date: string,
+  minutes: number,
+): Promise<DailyStarSyncResult | null> {
+  const value = Math.max(0, Math.round(minutes))
+  await db.transaction(
+    'rw',
+    db.dailyRecords,
+    db.dailyTasks,
+    db.dailySummaries,
+    db.operationLogs,
+    async () => {
+      const record = await ensureDailyRecord(childId, date)
+      await db.dailyRecords.update(record.id!, { dayBonusMinutes: value, updatedAt: nowIso() })
+      await recalculateDay(childId, date)
+      await writeLog(
+        childId,
+        'day_bonus_set',
+        'DailyRecord',
+        record.id!,
+        record.dayBonusMinutes ?? 0,
+        value,
+        date,
+      )
+    },
+  )
+  return syncDailyStar(childId, date)
 }
 
 /** 修改每日状态（R3/R11：仅影响统计口径，不删除任务、不撤销奖励） */
@@ -259,11 +291,18 @@ export async function setDayStatus(childId: number, date: string, status: DaySta
 export async function deleteTask(taskId: number): Promise<DailyStarSyncResult | null> {
   const task = await db.dailyTasks.get(taskId)
   if (!task) return null
-  await db.transaction('rw', db.dailyTasks, db.dailySummaries, db.operationLogs, async () => {
-    await db.dailyTasks.delete(taskId)
-    await recalculateDay(task.childId, task.date)
-    await writeLog(task.childId, 'task_delete', 'DailyTask', taskId, task, null, task.date)
-  })
+  await db.transaction(
+    'rw',
+    db.dailyTasks,
+    db.dailySummaries,
+    db.dailyRecords,
+    db.operationLogs,
+    async () => {
+      await db.dailyTasks.delete(taskId)
+      await recalculateDay(task.childId, task.date)
+      await writeLog(task.childId, 'task_delete', 'DailyTask', taskId, task, null, task.date)
+    },
+  )
   return syncDailyStar(task.childId, task.date)
 }
 

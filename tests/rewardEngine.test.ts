@@ -16,22 +16,22 @@ function makeTasks(
 describe('奖励计算引擎（PRD 6.5 验收矩阵）', () => {
   it('完成 0 项任务：0 分钟，0 颗星', () => {
     const r = calculateDailyReward([])
-    expect(r).toEqual({ completedCount: 0, taskMinutes: 0, bonusMinutes: 0, totalMinutes: 0, starEarned: 0 })
+    expect(r).toEqual({ completedCount: 0, taskMinutes: 0, bonusMinutes: 0, totalMinutes: 0, starEarned: 0, dayBonusMinutes: 0 })
   })
 
   it('完成 1 项任务（2 分钟）：2 分钟，0 颗星', () => {
     const r = calculateDailyReward(makeTasks(1, [2], 1))
-    expect(r).toEqual({ completedCount: 1, taskMinutes: 2, bonusMinutes: 0, totalMinutes: 2, starEarned: 0 })
+    expect(r).toEqual({ completedCount: 1, taskMinutes: 2, bonusMinutes: 0, totalMinutes: 2, starEarned: 0, dayBonusMinutes: 0 })
   })
 
   it('完成 2 项任务（各 2 分钟）：4+5=9 分钟，0 颗星', () => {
     const r = calculateDailyReward(makeTasks(2, [2, 2], 2))
-    expect(r).toEqual({ completedCount: 2, taskMinutes: 4, bonusMinutes: 5, totalMinutes: 9, starEarned: 0 })
+    expect(r).toEqual({ completedCount: 2, taskMinutes: 4, bonusMinutes: 5, totalMinutes: 9, starEarned: 0, dayBonusMinutes: 0 })
   })
 
   it('完成 3 项任务（各 2 分钟）：6+5=11 分钟，1 颗星', () => {
     const r = calculateDailyReward(makeTasks(3, [2, 2, 2], 3))
-    expect(r).toEqual({ completedCount: 3, taskMinutes: 6, bonusMinutes: 5, totalMinutes: 11, starEarned: 1 })
+    expect(r).toEqual({ completedCount: 3, taskMinutes: 6, bonusMinutes: 5, totalMinutes: 11, starEarned: 1, dayBonusMinutes: 0 })
   })
 
   it('总奖励正好 10 分钟：不获星（严格大于才获星）', () => {
@@ -95,5 +95,41 @@ describe('奖励计算引擎（PRD 6.5 验收矩阵）', () => {
     const r = calculateDailyReward(snapshotTasks)
     expect(r.taskMinutes).toBe(6)
     expect(r.totalMinutes).toBe(11)
+  })
+})
+
+describe('当天整体奖励（R17）', () => {
+  it('未完成任务时当天奖励不计入', () => {
+    const r = calculateDailyReward([], { dayBonusMinutes: 15 })
+    expect(r.totalMinutes).toBe(0)
+    expect(r.dayBonusMinutes).toBe(0)
+    expect(r.starEarned).toBe(0)
+  })
+
+  it('至少完成 1 项任务时计入总时长并参与获星判定', () => {
+    const r = calculateDailyReward(makeTasks(1, [2], 1), { dayBonusMinutes: 10 })
+    expect(r.dayBonusMinutes).toBe(10)
+    expect(r.bonusMinutes).toBe(10)
+    expect(r.totalMinutes).toBe(12)
+    expect(r.starEarned).toBe(1)
+  })
+
+  it('当天奖励与多任务奖励可叠加', () => {
+    const r = calculateDailyReward(makeTasks(2, [2, 2], 2), { dayBonusMinutes: 10 })
+    expect(r.bonusMinutes).toBe(15)
+    expect(r.totalMinutes).toBe(19)
+    expect(r.starEarned).toBe(1)
+  })
+
+  it('总奖励恰好 10 分钟仍不获星（2 分 + 当天 8 分）', () => {
+    const r = calculateDailyReward(makeTasks(1, [2], 1), { dayBonusMinutes: 8 })
+    expect(r.totalMinutes).toBe(10)
+    expect(r.starEarned).toBe(0)
+  })
+
+  it('负值当天奖励按 0 处理', () => {
+    const r = calculateDailyReward(makeTasks(1, [2], 1), { dayBonusMinutes: -5 })
+    expect(r.dayBonusMinutes).toBe(0)
+    expect(r.totalMinutes).toBe(2)
   })
 })

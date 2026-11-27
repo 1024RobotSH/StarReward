@@ -21,7 +21,6 @@ import { TemplateManager } from './TemplateManager'
 
 type Props = {
   onBack: () => void
-  onResetOnboarding: () => void
 }
 
 type MenuItem = {
@@ -32,22 +31,18 @@ type MenuItem = {
 }
 
 const MENU_ITEMS: MenuItem[] = [
-  { emoji: '📋', label: '任务模板管理', description: '创建和管理任务模板（名称、星期、奖励、启停）。', action: 'templates' },
-  { emoji: '🗓️', label: '每周任务安排', description: '在任务模板中为每项任务勾选出现星期（周一至周日，决议 R2）。', action: 'templates' },
-  { emoji: '⏱️', label: '默认任务奖励', description: '基础奖励固定 2 分钟；单项额外奖励可选 +0/+1/+2 分钟，在任务模板中设置。', action: 'templates' },
-  { emoji: '🌟', label: '每日奖励规则', description: '完成 2 项及以上额外 +5 分钟；当日总奖励严格大于 10 分钟获 1 颗星（PRD 第六章）。' },
-  { emoji: '🎁', label: '礼物目标设置', description: '设置礼物名称、图标与目标星星数；新目标自动停用旧目标（R12）。', action: 'gift' },
-  { emoji: '⭐', label: '星星人工调整', description: '补偿或修正星星，每次调整必须填写原因并写入流水（PRD 7.5）。', action: 'starAdjust' },
+  { emoji: '📋', label: '任务模板管理', description: '创建和管理任务模板：名称、图标、分类、出现星期、奖励与启停。', action: 'templates' },
+  { emoji: '🎁', label: '礼物目标设置', description: '设置礼物名称、图标与目标星星数；新目标自动停用旧目标。', action: 'gift' },
+  { emoji: '⭐', label: '星星人工调整', description: '补偿或修正星星，每次调整必须填写原因并写入流水。', action: 'starAdjust' },
   { emoji: '📜', label: '操作日志', description: '查看模板、补录、状态、星星调整等操作记录及修改前后数据。', action: 'logs' },
-  { emoji: '🔒', label: '家长 PIN', description: '设置/修改/关闭家长 PIN，PBKDF2 加盐哈希保存，不写入备份。', action: 'pin' },
-  { emoji: '💾', label: '数据备份与恢复', description: 'JSON 完整备份与整体替换恢复（校验通过后单事务执行，恢复前自动备份）。', action: 'backup' },
-  { emoji: '📄', label: 'CSV 数据导出', description: '任务明细、奖励汇总、星星流水、兑换历史（UTF-8 带 BOM）。', action: 'csv' },
+  { emoji: '🔒', label: '家长 PIN', description: '设置、修改或关闭家长 PIN，加盐哈希保存，不写入备份。', action: 'pin' },
+  { emoji: '💾', label: '数据备份与恢复', description: 'JSON 完整备份与整体替换恢复，校验通过后执行，恢复前自动备份。', action: 'backup' },
+  { emoji: '📄', label: 'CSV 数据导出', description: '任务明细、奖励汇总、星星流水、兑换历史，Excel 可直接打开。', action: 'csv' },
 ]
 
-export function Settings({ onBack, onResetOnboarding }: Props) {
+export function Settings({ onBack }: Props) {
   const [view, setView] = useState<'menu' | 'templates' | 'logs'>('menu')
   const [activeItem, setActiveItem] = useState<MenuItem | null>(null)
-  const [resetSheetOpen, setResetSheetOpen] = useState(false)
   const [profileSheetOpen, setProfileSheetOpen] = useState(false)
   const [profileName, setProfileName] = useState('')
   const [profileAvatar, setProfileAvatar] = useState('')
@@ -175,18 +170,6 @@ export function Settings({ onBack, onResetOnboarding }: Props) {
         </p>
       </Card>
 
-      {/* 演示工具 */}
-      <Card className="mt-4">
-        <p className="text-sm font-bold">演示工具</p>
-        <button
-          type="button"
-          onClick={() => setResetSheetOpen(true)}
-          className="mt-2 w-full rounded-2xl bg-white py-3 text-sm font-bold text-cocoa shadow-sm"
-        >
-          🔁 重新演示首次引导
-        </button>
-      </Card>
-
       {/* 功能说明面板 */}
       <Sheet open={activeItem !== null} title={activeItem?.label ?? ''} onClose={() => setActiveItem(null)}>
         <p className="text-sm">{activeItem?.description}</p>
@@ -268,23 +251,6 @@ export function Settings({ onBack, onResetOnboarding }: Props) {
 
       {/* CSV 导出 */}
       <CsvExportSheet open={csvSheetOpen} onClose={() => setCsvSheetOpen(false)} />
-
-      {/* 重置引导确认 */}
-      <Sheet open={resetSheetOpen} title="重新演示首次引导" onClose={() => setResetSheetOpen(false)}>
-        <p className="text-sm">
-          将重新显示首次启动引导流程。已有任务模板和数据不会丢失，重新选择后会更新孩子信息并补充缺失的示例模板。
-        </p>
-        <button
-          type="button"
-          onClick={() => {
-            setResetSheetOpen(false)
-            onResetOnboarding()
-          }}
-          className="mt-4 w-full rounded-2xl bg-sun py-3 font-bold text-cocoa shadow"
-        >
-          开始演示
-        </button>
-      </Sheet>
     </div>
   )
 }

@@ -115,9 +115,7 @@ export function Calendar() {
         <span>⭐ 获星</span>
         <span>✍️ 补录</span>
       </p>
-      <p className="mt-2 text-xs text-cocoa/50">
-        点击任意历史日期可查看详情并补录任务（PRD 9.3）
-      </p>
+      <p className="mt-2 text-xs text-cocoa/50">点击任意历史日期可查看详情并补录任务</p>
 
       <DayDetailSheet
         childId={child?.id}

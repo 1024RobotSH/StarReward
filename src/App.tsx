@@ -61,10 +61,7 @@ function App() {
   if (settingsOpen) {
     return (
       <div className="mx-auto min-h-dvh w-full max-w-md bg-cream text-cocoa">
-        <Settings
-          onBack={() => setSettingsOpen(false)}
-          onResetOnboarding={() => setOnboardingDone(false)}
-        />
+        <Settings onBack={() => setSettingsOpen(false)} />
       </div>
     )
   }

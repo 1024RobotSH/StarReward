@@ -14,7 +14,7 @@ import type {
 
 export const DB_NAME = 'star-reward-house'
 /** 数据库版本：结构变更必须递增版本并编写迁移（PRD 12.3） */
-export const DB_VERSION = 1
+export const DB_VERSION = 2
 
 class StarRewardDB extends Dexie {
   childProfiles!: EntityTable<ChildProfileRow, 'id'>
@@ -30,7 +30,7 @@ class StarRewardDB extends Dexie {
 
   constructor() {
     super(DB_NAME)
-    this.version(DB_VERSION).stores({
+    this.version(1).stores({
       childProfiles: '++id, name',
       taskTemplates: '++id, childId, enabled',
       dailyRecords: '++id, [childId+date], date',
@@ -44,6 +44,20 @@ class StarRewardDB extends Dexie {
       dailyComments: '++id, [childId+date], date',
       operationLogs: '++id, [childId+date], action',
     })
+
+    // v2（R17）：每日记录增加当天整体奖励字段，旧数据补 0（保留已有数据，禁止删库重建）
+    this.version(2)
+      .stores({
+        dailyRecords: '++id, [childId+date], date',
+      })
+      .upgrade(async (tx) => {
+        await tx
+          .table('dailyRecords')
+          .toCollection()
+          .modify((record) => {
+            record.dayBonusMinutes = 0
+          })
+      })
   }
 }
 

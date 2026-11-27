@@ -8,6 +8,8 @@ import {
   getPeriodInputs,
   getYearTrend,
 } from '../src/services/statisticsService'
+import { dateKeysBetween, weekRangeOf } from '../src/utils/calendar'
+import { todayKey } from '../src/utils/dateKey'
 import { getStarBalance } from '../src/services/starService'
 import {
   addTempTask,
@@ -69,11 +71,13 @@ describe('月历总览与统计输入', () => {
 
   it('getPeriodInputs 周为周一至周日（R2），且排除未来日期', async () => {
     const childId = await makeChild()
-    const inputs = await getPeriodInputs(childId, '2026-11-27', 'week')
-    // 今天为 2026-11-27（周五），本周 28/29 日为未来日期，不计入
-    expect(inputs).toHaveLength(5)
-    expect(inputs[0].date).toBe('2026-11-23')
-    expect(inputs[4].date).toBe('2026-11-27')
+    const today = todayKey()
+    const { start, end } = weekRangeOf(today)
+    const inputs = await getPeriodInputs(childId, today, 'week')
+    // 周一至周日范围,但未来日期不计入
+    const expected = dateKeysBetween(start, end).filter((d) => d <= today)
+    expect(inputs.map((i) => i.date)).toEqual(expected)
+    expect(inputs[0].date).toBe(start)
   })
 })
 

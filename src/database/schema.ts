@@ -39,6 +39,8 @@ export type DailyRecordRow = {
   childId: number
   date: string
   dayStatus: DayStatus
+  /** 当天整体奖励（分钟，R17）：不计入单项任务，至少完成 1 项任务时计入总时长 */
+  dayBonusMinutes: number
   note: string
   createdAt: string
   updatedAt: string

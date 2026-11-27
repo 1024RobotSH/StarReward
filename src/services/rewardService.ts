@@ -15,20 +15,25 @@ export type SummarizableTask = {
   extraRewardSnapshot: number
 }
 
-/** 将每日任务（快照奖励）转为引擎输入并计算 */
-export function summarizeTasks(tasks: readonly SummarizableTask[]): RewardResult {
+/** 将每日任务（快照奖励）与当天整体奖励（R17）转为引擎输入并计算 */
+export function summarizeTasks(
+  tasks: readonly SummarizableTask[],
+  dayBonusMinutes = 0,
+): RewardResult {
   return calculateDailyReward(
     tasks.map((task) => ({
       completed: task.completed,
       rewardMinutes: task.baseRewardSnapshot + task.extraRewardSnapshot,
     })),
+    { dayBonusMinutes },
   )
 }
 
 /** 重算并持久化某天的每日汇总 */
 export async function recalculateDay(childId: number, date: string): Promise<DailySummaryRow> {
   const tasks = await db.dailyTasks.where('[childId+date]').equals([childId, date]).toArray()
-  const result = summarizeTasks(tasks)
+  const record = await db.dailyRecords.where('[childId+date]').equals([childId, date]).first()
+  const result = summarizeTasks(tasks, record?.dayBonusMinutes ?? 0)
   const row: Omit<DailySummaryRow, 'id'> = {
     childId,
     date,

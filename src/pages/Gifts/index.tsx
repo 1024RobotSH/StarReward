@@ -106,7 +106,7 @@ export function Gifts() {
       <Card>
         <p className="text-xs text-cocoa/60">当前星星余额</p>
         <p className="mt-1 text-4xl font-bold">⭐ {balance} 颗</p>
-        <p className="mt-2 text-xs text-cocoa/50">余额由星星流水自动计算（PRD 7.1），跨月不清零</p>
+        <p className="mt-2 text-xs text-cocoa/50">余额由星星流水自动计算，跨月不清零</p>
       </Card>
 
       {/* 礼物目标 */}
@@ -205,9 +205,7 @@ export function Gifts() {
             </p>
             {needsPin ? (
               <>
-                <p className="mt-2 text-sm">
-                  兑换需要家长确认，请输入家长 PIN（PRD 7.3 / 14.2）。
-                </p>
+                <p className="mt-2 text-sm">兑换需要家长确认，请输入家长 PIN。</p>
                 <input
                   type="password"
                   inputMode="numeric"

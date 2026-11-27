@@ -195,7 +195,13 @@ export async function restoreBackup(payload: BackupPayload): Promise<void> {
     await Promise.all(ALL_TABLES.map((table) => table.clear()))
     await db.childProfiles.bulkAdd(data.childProfiles)
     await db.taskTemplates.bulkAdd(data.taskTemplates)
-    await db.dailyRecords.bulkAdd(data.dailyRecords)
+    // 兼容 v1 备份：缺少当天奖励字段的旧数据补 0（R17）
+    await db.dailyRecords.bulkAdd(
+      data.dailyRecords.map((record) => ({
+        ...record,
+        dayBonusMinutes: record.dayBonusMinutes ?? 0,
+      })),
+    )
     await db.dailyTasks.bulkAdd(data.dailyTasks)
     await db.dailySummaries.bulkAdd(data.dailySummaries)
     await db.starTransactions.bulkAdd(data.starTransactions)
@@ -280,19 +286,24 @@ export async function buildDailySummaryCsv(): Promise<string> {
     db.dailyRecords.toArray(),
   ])
   const statusMap = new Map(records.map((r) => [r.date, r.dayStatus]))
+  const dayBonusMap = new Map(records.map((r) => [r.date, r.dayBonusMinutes ?? 0]))
   summaries.sort((a, b) => a.date.localeCompare(b.date))
   return buildCsv(
-    ['日期', '每日状态', '计划任务数', '完成任务数', '任务奖励分钟', '额外奖励分钟', '总奖励分钟', '是否获星'],
-    summaries.map((s) => [
-      s.date,
-      DAY_STATUS_META[statusMap.get(s.date) ?? 'normal'].label,
-      s.taskCount,
-      s.completedCount,
-      s.taskMinutes,
-      s.bonusMinutes,
-      s.totalMinutes,
-      yesNo(s.starEarned === 1),
-    ]),
+    ['日期', '每日状态', '计划任务数', '完成任务数', '任务奖励分钟', '多任务额外奖励分钟', '当天奖励分钟', '总奖励分钟', '是否获星'],
+    summaries.map((s) => {
+      const dayBonus = dayBonusMap.get(s.date) ?? 0
+      return [
+        s.date,
+        DAY_STATUS_META[statusMap.get(s.date) ?? 'normal'].label,
+        s.taskCount,
+        s.completedCount,
+        s.taskMinutes,
+        s.bonusMinutes - dayBonus,
+        dayBonus,
+        s.totalMinutes,
+        yesNo(s.starEarned === 1),
+      ]
+    }),
   )
 }
 

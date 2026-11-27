@@ -81,9 +81,7 @@ export function GiftSettingSheet({ open, childId, onClose }: Props) {
         className="w-full rounded-2xl bg-white px-4 py-3 text-cocoa shadow-sm outline-none"
       />
 
-      <p className="mt-3 text-xs text-cocoa/50">
-        设置新目标会自动停用旧目标（R12）；星星余额不受影响，跨月不清零（PRD 7.4）
-      </p>
+      <p className="mt-3 text-xs text-cocoa/50">设置新目标会自动停用旧目标；星星余额不受影响，跨月不清零</p>
 
       <button
         type="button"

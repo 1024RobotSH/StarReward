@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { setPin as savePin } from '../../services/pinService'
 import type { ChildProfile } from '../../types'
 import { CHILD_AVATARS } from '../../utils/constants'
 
@@ -35,7 +36,7 @@ export function Onboarding({ onDone }: Props) {
 
   const finish = () => {
     try {
-      // 礼物目标 Phase 3 接入星星账户后落库，当前暂存 localStorage
+      // 礼物目标暂存，进入应用后自动迁移到数据库
       window.localStorage.setItem(
         'starReward.giftTarget',
         JSON.stringify({
@@ -45,6 +46,10 @@ export function Onboarding({ onDone }: Props) {
       )
     } catch {
       // 忽略写入失败
+    }
+    // 在引导中设置 PIN 时立即生效（加盐哈希保存）
+    if (pin.length === 4) {
+      void savePin(pin)
     }
     onDone(
       { name: name.trim() || '小星星', avatar },
@@ -125,9 +130,9 @@ export function Onboarding({ onDone }: Props) {
             <p className="text-5xl">🔒</p>
             <h2 className="mt-3 text-xl font-bold">设置家长 PIN</h2>
             <p className="mt-2 text-sm text-cocoa/60">
-              PIN 用于保护家长设置和礼物兑换
+              PIN 用于保护家长设置、礼物兑换和历史记录修改
               <br />
-              （演示版本暂不保存，Phase 5 真实实现）
+              可跳过，之后可在家长设置中设置或修改
             </p>
             <input
               type="password"

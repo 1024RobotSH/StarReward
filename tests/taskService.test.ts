@@ -10,6 +10,7 @@ import {
   ensureTasksThrough,
   getOrCreateChildProfile,
   getTasksForDate,
+  setDayBonus,
   setDayStatus,
   setTaskCompleted,
   updateTemplate,
@@ -222,5 +223,52 @@ describe('孩子档案与模板', () => {
     const template = await db.taskTemplates.get(id)
     expect(template?.baseReward).toBe(2)
     expect(template?.extraReward).toBe(1)
+  })
+})
+
+describe('当天整体奖励（R17）', () => {
+  it('完成 1 项任务 + 当天奖励 10 分钟 = 12 分钟 → 获星', async () => {
+    const childId = await makeChild('2026-11-26')
+    await makeTemplate(childId)
+    await ensureTasksThrough(childId, '2026-11-27')
+    const syncResult = await setDayBonus(childId, '2026-11-27', 10)
+    expect(syncResult?.state).toBe('none')
+    const [task] = await getTasksForDate(childId, '2026-11-27')
+    const earned = await setTaskCompleted(task.id!, true)
+    expect(earned?.state).toBe('earned')
+    const summary = await recalculateDay(childId, '2026-11-27')
+    expect(summary.totalMinutes).toBe(12)
+    expect(summary.bonusMinutes).toBe(10)
+  })
+
+  it('未完成任务时当天奖励不计入', async () => {
+    const childId = await makeChild('2026-11-26')
+    await makeTemplate(childId)
+    await ensureTasksThrough(childId, '2026-11-27')
+    await setDayBonus(childId, '2026-11-27', 15)
+    const summary = await recalculateDay(childId, '2026-11-27')
+    expect(summary.totalMinutes).toBe(0)
+    expect(summary.starEarned).toBe(0)
+  })
+
+  it('调低当天奖励导致不达标时反冲获星', async () => {
+    const childId = await makeChild('2026-11-26')
+    await makeTemplate(childId)
+    await ensureTasksThrough(childId, '2026-11-27')
+    const [task] = await getTasksForDate(childId, '2026-11-27')
+    await setTaskCompleted(task.id!, true) // 2 分钟，未获星
+    const earned = await setDayBonus(childId, '2026-11-27', 9) // 2+9=11 → 获星
+    expect(earned?.state).toBe('earned')
+    const revoked = await setDayBonus(childId, '2026-11-27', 8) // 2+8=10 → 反冲
+    expect(revoked?.state).toBe('revoked')
+  })
+
+  it('设置当天奖励写入操作日志', async () => {
+    const childId = await makeChild('2026-11-26')
+    await makeTemplate(childId)
+    await ensureTasksThrough(childId, '2026-11-27')
+    await setDayBonus(childId, '2026-11-27', 5)
+    const logs = await db.operationLogs.toArray()
+    expect(logs.some((l) => l.action === 'day_bonus_set' && l.date === '2026-11-27')).toBe(true)
   })
 })

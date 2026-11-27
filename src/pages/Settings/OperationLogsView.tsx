@@ -19,6 +19,7 @@ const ACTION_META: Record<string, { emoji: string; label: string }> = {
   backfill_task_add: { emoji: '📝', label: '补录任务' },
   task_delete: { emoji: '🗑️', label: '删除任务' },
   day_status_change: { emoji: '📌', label: '修改每日状态' },
+  day_bonus_set: { emoji: '⚡', label: '设置当天奖励' },
   star_manual_adjust: { emoji: '⭐', label: '星星人工调整' },
   gift_target_set: { emoji: '🎁', label: '设置礼物目标' },
   gift_redeem: { emoji: '🎉', label: '兑换礼物' },

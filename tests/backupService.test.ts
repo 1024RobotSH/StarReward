@@ -176,6 +176,50 @@ describe('整体替换恢复（R7）', () => {
 })
 
 describe('CSV 导出（R10）', () => {
+  it('v1 备份（无当天奖励字段）恢复后补 0（R17 兼容）', async () => {
+    await seedFullData()
+    const payload = await exportBackup()
+    // 模拟 v1 备份：删除当天奖励字段
+    payload.data.dailyRecords = payload.data.dailyRecords.map((record) => {
+      const copy: Record<string, unknown> = { ...record }
+      delete copy.dayBonusMinutes
+      return copy as unknown as (typeof payload.data.dailyRecords)[number]
+    })
+    await restoreBackup(payload)
+    const records = await db.dailyRecords.toArray()
+    expect(records.length).toBeGreaterThan(0)
+    expect(records.every((r) => r.dayBonusMinutes === 0)).toBe(true)
+  })
+
+  it('每日奖励汇总 CSV 区分多任务奖励与当天奖励', async () => {
+    const childId = await makeChild()
+    await db.dailyRecords.add({
+      childId,
+      date: '2026-11-27',
+      dayStatus: 'normal',
+      dayBonusMinutes: 5,
+      note: '',
+      createdAt: FIXED_NOW,
+      updatedAt: FIXED_NOW,
+      isBackfilled: false,
+    })
+    await db.dailySummaries.add({
+      childId,
+      date: '2026-11-27',
+      taskCount: 3,
+      completedCount: 3,
+      taskMinutes: 6,
+      bonusMinutes: 10,
+      totalMinutes: 16,
+      starEarned: 1,
+      updatedAt: FIXED_NOW,
+    })
+    const { buildDailySummaryCsv } = await import('../src/services/backupService')
+    const csv = await buildDailySummaryCsv()
+    expect(csv).toContain('当天奖励分钟')
+    expect(csv).toContain('多任务额外奖励分钟')
+  })
+
   it('UTF-8 带 BOM，字段含逗号时正确转义', async () => {
     const childId = await makeChild()
     await db.dailyTasks.add({

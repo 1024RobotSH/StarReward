@@ -150,8 +150,7 @@ export function PinSettingsSheet({ open, childId, onClose }: Props) {
       )}
 
       <p className="mt-3 text-xs text-cocoa/50">
-        PIN 加盐哈希保存，不写入备份文件。忘记 PIN 时：清空应用数据 → 导入最近备份 → 重新设置
-        PIN（R6）。
+        PIN 加盐哈希保存，不写入备份文件。忘记 PIN 时：清空应用数据 → 导入最近备份 → 重新设置 PIN。
       </p>
     </Sheet>
   )

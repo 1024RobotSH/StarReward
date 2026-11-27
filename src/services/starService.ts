@@ -201,8 +201,13 @@ export async function previewUndoImpact(taskId: number): Promise<UndoImpact> {
     .where('[childId+date]')
     .equals([task.childId, task.date])
     .toArray()
+  const record = await db.dailyRecords
+    .where('[childId+date]')
+    .equals([task.childId, task.date])
+    .first()
   const simulated = summarizeTasks(
     dayTasks.map((t) => (t.id === taskId ? { ...t, completed: false } : t)),
+    record?.dayBonusMinutes ?? 0,
   )
   const earn = await findActiveEarn(task.childId, task.date)
   const revokesStar = earn !== undefined && simulated.starEarned === 0

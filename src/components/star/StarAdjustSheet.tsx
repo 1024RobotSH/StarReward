@@ -97,7 +97,7 @@ export function StarAdjustSheet({ open, childId, onClose }: Props) {
           {wouldGoNegative && (
             <>
               <span className="mt-1 block text-rose-600">
-                ⚠️ 调整后余额为负。负余额需要家长确认（PRD 12.2），建议先补回星星。
+                ⚠️ 调整后余额为负。负余额需要家长确认，建议先补回星星。
               </span>
               <button
                 type="button"

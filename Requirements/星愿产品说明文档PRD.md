@@ -1,7 +1,7 @@
 # 星愿（Star Reward House）
 # 产品需求与技术开发文档
 
-**文档版本：** V1.1（V1.0 开发基线 + 第二十三章补充决议）  
+**文档版本：** V1.2（V1.0 开发基线 + 第二十三章补充决议，含 R17 当天整体奖励）  
 **产品名称：** 星愿  
 **英文名称：** Star Reward House  
 **产品类型：** 儿童任务管理与成长奖励工具  
@@ -11,7 +11,7 @@
 **部署方式：** GitHub Actions + GitHub Pages  
 **GitHub 账户：** Free  
 **仓库可见性：** Public  
-**文档状态：** V1.0 开发基线；V1.1 补充决议已并入
+**文档状态：** V1.0 开发基线；V1.2 补充决议已并入（仓库名统一为 StarReward）
 
 ---
 
@@ -1172,7 +1172,7 @@ PIN 不能作为加密密钥的替代品。
 ## 15.2 推荐目录结构
 
 ```text
-star-reward-house/
+StarReward/
 ├── .github/
 │   └── workflows/
 │       └── deploy.yml
@@ -1311,7 +1311,7 @@ React 页面不得直接承担复杂奖励计算、星星账户计算或数据�
 | 配置 | 要求 |
 |---|---|
 | GitHub 账户 | Free |
-| Repository | star-reward-house |
+| Repository | StarReward |
 | Visibility | Public |
 | 默认分支 | main |
 | 部署服务 | GitHub Pages |
@@ -1326,7 +1326,7 @@ GitHub Pages 普通公开站点也不能被当成私人网站使用。
 
 ## 17.2 Vite 配置
 
-项目仓库名称为 `star-reward-house` 时，`vite.config.ts` 应设置：
+项目仓库名称为 `StarReward` 时，`vite.config.ts` 应设置：
 
 ```typescript
 import { defineConfig } from 'vite'
@@ -1334,7 +1334,7 @@ import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
 
 export default defineConfig({
-  base: '/star-reward-house/',
+  base: '/StarReward/',
 
   plugins: [
     react(),
@@ -1528,7 +1528,7 @@ iPhone 访问或更新 PWA
 
 部署成功后，访问：
 
-`https://你的GitHub用户名.github.io/star-reward-house/`
+`https://1024RobotSH.github.io/StarReward/`
 
 ## 17.8 常见部署问题
 
@@ -1985,7 +1985,7 @@ GitHub 不负责存储孩子的任务、奖励、星星账户或礼物兑换记�
 |---|---|
 | 中文产品名 | 星愿 |
 | 英文项目名 | Star Reward House |
-| 仓库名 | star-reward-house |
+| 仓库名 | StarReward |
 | GitHub 账户 | Free |
 | 仓库类型 | Public |
 | 前端框架 | React |
@@ -2124,11 +2124,23 @@ R1～R5 为产品方确认结论；R6～R15 为根据 PRD 原则补充完善。
 
 - V1.0 操作日志全量保留，不设自动清理；仅随整体替换恢复或清空数据而移除。
 
-## 23.16 实际仓库名（R16）
+## 23.16 仓库名统一（R16，2026-11-28 修订）
 
-- 实际 GitHub 仓库为 `1024RobotSH/StarReward`（公开），PRD 正文中的 `star-reward-house` 视为仓库名占位符。
-- Vite `base` 路径相应设置为 `/StarReward/`；部署地址为 `https://1024RobotSH.github.io/StarReward/`。
-- 依据 PRD 17.2 注意事项第 4 条：更换仓库名称时同步检查路径与 PWA 配置。
+- GitHub 仓库为 `1024RobotSH/StarReward`（公开），本文档所有仓库名引用已统一为 `StarReward`。
+- Vite `base` 路径为 `/StarReward/`；部署地址为 `https://1024RobotSH.github.io/StarReward/`。
+- 更换仓库名称或域名时，必须同步检查路径与 PWA 配置。
+
+## 23.17 当天整体奖励（R17，2026-11-28 新增）
+
+在 V1.0 基础上增加"当天整体奖励"能力：
+
+- DailyRecord 增加 `dayBonusMinutes` 字段（分钟，默认 0），数据库升级至 **v2**（Dexie migration，旧数据补 0，不清空已有数据）。
+- 当天整体奖励由家长按日设置（可选值 0/+5/+10/+15 分钟），**不计入任何单项任务**。
+- 总奖励 = 任务奖励 + 多任务额外奖励（≥2 项 +5）+ 当天整体奖励。
+- **仅当当天至少完成 1 项任务时，当天整体奖励才计入总时长**（避免未完成任何任务也能获星）。
+- 获星判定不变：总奖励严格大于 10 分钟获 1 颗星，每天最多 1 颗。
+- 修改当天奖励同样触发星星同步：提高可能获星，调低可能反冲（复用撤销的家长确认修正流程，不静默产生负余额）。
+- 备份兼容：恢复 v1 备份时缺失字段自动补 0；每日奖励汇总 CSV 拆分"多任务额外奖励"与"当天奖励"两列。
 
 ---
 
