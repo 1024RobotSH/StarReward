@@ -37,7 +37,7 @@ export function TemplateManager({ onBack }: { onBack: () => void }) {
         >
           ←
         </button>
-        <h1 className="flex-1 text-xl font-bold">任务模板管理</h1>
+        <h1 className="flex-1 text-xl font-bold">任务管理</h1>
         <button
           type="button"
           onClick={() => setEditing('new')}
@@ -67,8 +67,7 @@ export function TemplateManager({ onBack }: { onBack: () => void }) {
                   )}
                 </span>
                 <span className="block text-xs text-cocoa/50">
-                  {weekdayText(template.weekdays)} · {template.category} ·{' '}
-                  {template.baseReward + template.extraReward}分/项
+                  {weekdayText(template.weekdays)} · {template.category} · {template.rewardMinutes}分钟
                 </span>
               </span>
               <span className="text-cocoa/40">›</span>
@@ -91,7 +90,7 @@ export function TemplateManager({ onBack }: { onBack: () => void }) {
           </div>
         ))}
         {templates.length === 0 && (
-          <p className="p-4 text-sm text-cocoa/50">还没有任务模板，点击右上角「新增」创建。</p>
+          <p className="p-4 text-sm text-cocoa/50">还没有任务，点击右上角「新增」创建。</p>
         )}
       </Card>
 

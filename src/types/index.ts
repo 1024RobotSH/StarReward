@@ -4,7 +4,7 @@ import type { RewardResult } from '../engines/rewardEngine'
 export type DayStatus = 'normal' | 'rest' | 'sick' | 'trip' | 'other'
 
 /** 底部导航标签 */
-export type TabKey = 'home' | 'calendar' | 'growth' | 'gifts'
+export type TabKey = 'home' | 'journal' | 'gifts' | 'mine'
 
 /** 孩子档案（Phase 1 演示暂存 localStorage，Phase 2 迁移至 IndexedDB ChildProfile） */
 export type ChildProfile = {

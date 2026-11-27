@@ -1,3 +1,4 @@
+import JSZip from 'jszip'
 import { db, DB_VERSION } from '../database/db'
 import type {
   ChildProfileRow,
@@ -27,6 +28,11 @@ import { replayBalancesWithin } from './starService'
 
 export const BACKUP_FORMAT = 'star-reward-backup'
 export const BACKUP_VERSION = 1
+
+/** 旧版基础+额外奖励换算为单一奖励值（1-3 封顶，R18） */
+function clampReward(value: unknown): number {
+  return Math.max(1, Math.min(3, Math.round(Number(value) || 2)))
+}
 
 export type BackupPayload = {
   format: string
@@ -194,7 +200,18 @@ export async function restoreBackup(payload: BackupPayload): Promise<void> {
   await db.transaction('rw', ALL_TABLES, async () => {
     await Promise.all(ALL_TABLES.map((table) => table.clear()))
     await db.childProfiles.bulkAdd(data.childProfiles)
-    await db.taskTemplates.bulkAdd(data.taskTemplates)
+    // 兼容旧版备份：缺少奖励字段的模板按旧字段换算（R18）
+    await db.taskTemplates.bulkAdd(
+      data.taskTemplates.map((raw) => {
+        const row = raw as unknown as Record<string, unknown>
+        const legacy = Number(row.baseReward ?? 0) + Number(row.extraReward ?? 0)
+        return {
+          ...raw,
+          rewardMinutes:
+            typeof raw.rewardMinutes === 'number' ? raw.rewardMinutes : clampReward(legacy),
+        } as TaskTemplateRow
+      }),
+    )
     // 兼容 v1 备份：缺少当天奖励字段的旧数据补 0（R17）
     await db.dailyRecords.bulkAdd(
       data.dailyRecords.map((record) => ({
@@ -202,7 +219,26 @@ export async function restoreBackup(payload: BackupPayload): Promise<void> {
         dayBonusMinutes: record.dayBonusMinutes ?? 0,
       })),
     )
-    await db.dailyTasks.bulkAdd(data.dailyTasks)
+    // 兼容 v1/v2 备份：任务按旧字段换算奖励快照与完成奖励（R18）
+    await db.dailyTasks.bulkAdd(
+      data.dailyTasks.map((raw) => {
+        const row = raw as unknown as Record<string, unknown>
+        const legacy = Number(row.baseRewardSnapshot ?? 0) + Number(row.extraRewardSnapshot ?? 0)
+        return {
+          ...raw,
+          rewardMinutesSnapshot:
+            typeof raw.rewardMinutesSnapshot === 'number'
+              ? raw.rewardMinutesSnapshot
+              : clampReward(legacy),
+          completedRewardMinutes:
+            typeof raw.completedRewardMinutes === 'number'
+              ? raw.completedRewardMinutes
+              : raw.completed
+                ? clampReward(legacy)
+                : null,
+        } as DailyTaskRow
+      }),
+    )
     await db.dailySummaries.bulkAdd(data.dailySummaries)
     await db.starTransactions.bulkAdd(data.starTransactions)
     await db.giftSettings.bulkAdd(data.giftSettings)
@@ -265,14 +301,14 @@ export async function buildDailyTasksCsv(): Promise<string> {
   const tasks = await db.dailyTasks.toArray()
   tasks.sort((a, b) => a.date.localeCompare(b.date))
   return buildCsv(
-    ['日期', '任务名称', '分类', '来源', '基础奖励', '额外奖励', '是否完成', '完成时间', '是否补录'],
+    ['日期', '任务名称', '分类', '来源', '任务奖励', '完成奖励', '是否完成', '完成时间', '是否补录'],
     tasks.map((t) => [
       t.date,
       t.name,
       t.category,
       t.source === 'fixed' ? '固定' : '临时',
-      t.baseRewardSnapshot,
-      t.extraRewardSnapshot,
+      t.rewardMinutesSnapshot,
+      t.completedRewardMinutes ?? '',
       yesNo(t.completed),
       t.completedAt ?? '',
       yesNo(t.isBackfilled),
@@ -331,4 +367,28 @@ export async function buildRedemptionsCsv(): Promise<string> {
     ['兑换时间', '礼物名称', '消耗星星', '备注'],
     rows.map((r) => [r.redeemedAt, r.giftNameSnapshot, r.starsSpent, r.note]),
   )
+}
+
+const CSV_FILES = [
+  { name: '每日任务明细.csv', build: buildDailyTasksCsv },
+  { name: '每日奖励汇总.csv', build: buildDailySummaryCsv },
+  { name: '星星流水.csv', build: buildStarTransactionsCsv },
+  { name: '礼物兑换历史.csv', build: buildRedemptionsCsv },
+] as const
+
+/** 一键导出全部数据（R18）：打包为 ZIP，内含 4 个 CSV */
+export async function exportAllDataZip(): Promise<void> {
+  const zip = new JSZip()
+  for (const file of CSV_FILES) {
+    zip.file(file.name, await file.build())
+  }
+  const blob = await zip.generateAsync({ type: 'blob' })
+  const url = URL.createObjectURL(blob)
+  const anchor = document.createElement('a')
+  anchor.href = url
+  anchor.download = `星愿数据-${todayKey()}.zip`
+  document.body.appendChild(anchor)
+  anchor.click()
+  document.body.removeChild(anchor)
+  URL.revokeObjectURL(url)
 }

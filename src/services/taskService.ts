@@ -108,8 +108,8 @@ export async function ensureTasksThrough(childId: number, throughDate: string): 
             name: template.name,
             category: template.category,
             emoji: template.emoji,
-            baseRewardSnapshot: template.baseReward,
-            extraRewardSnapshot: template.extraReward,
+            rewardMinutesSnapshot: template.rewardMinutes,
+            completedRewardMinutes: null,
             completed: false,
             completedAt: null,
             source: 'fixed',
@@ -130,7 +130,8 @@ export type TemplateInput = {
   name: string
   category: string
   emoji: string
-  extraReward: number
+  /** 任务奖励（分钟，1-3，完成时默认值，R18） */
+  rewardMinutes: number
   weekdays: number[]
   enabled: boolean
 }
@@ -144,7 +145,6 @@ export async function createTemplate(childId: number, input: TemplateInput): Pro
   const row = {
     childId,
     ...input,
-    baseReward: REWARD_RULES.baseRewardMinutes,
     createdAt: now,
     updatedAt: now,
   }
@@ -173,7 +173,7 @@ export async function deleteTemplate(id: number): Promise<void> {
 export async function addTempTask(
   childId: number,
   date: string,
-  input: { name: string; emoji?: string; extraReward: number },
+  input: { name: string; emoji?: string; rewardMinutes?: number },
 ): Promise<number> {
   return db.transaction(
     'rw',
@@ -185,6 +185,10 @@ export async function addTempTask(
       const record = await ensureDailyRecord(childId, date)
       const isBackfilled = date < todayKey()
       const now = nowIso()
+      const snapshot = Math.max(
+        1,
+        Math.min(3, Math.round(input.rewardMinutes ?? REWARD_RULES.defaultRewardMinutes)),
+      )
       const row = {
         childId,
         dailyRecordId: record.id!,
@@ -192,8 +196,8 @@ export async function addTempTask(
         name: input.name,
         category: '临时',
         emoji: input.emoji ?? '✨',
-        baseRewardSnapshot: REWARD_RULES.baseRewardMinutes,
-        extraRewardSnapshot: input.extraReward,
+        rewardMinutesSnapshot: snapshot,
+        completedRewardMinutes: null,
         completed: false,
         completedAt: null,
         source: 'temp' as const,
@@ -223,18 +227,36 @@ export async function addTempTask(
  * 返回星星同步结果（'earned' 表示刚刚获星，可触发动画；
  * needsConfirmation 表示反冲将导致负余额，需家长确认）。
  */
+/**
+ * 完成/撤销任务（R18）：
+ * - 完成时传入本次奖励时长（1-3 分钟，0 = 不给奖励）；未传时用默认 2 分钟。
+ * - 撤销时清空完成奖励。
+ * 随后重算当天汇总并同步获星流水。
+ */
 export async function setTaskCompleted(
   taskId: number,
   completed: boolean,
+  rewardMinutes?: number,
 ): Promise<DailyStarSyncResult | null> {
   const task = await db.dailyTasks.get(taskId)
   if (!task) return null
   await db.transaction('rw', db.dailyTasks, db.dailySummaries, db.dailyRecords, async () => {
-    await db.dailyTasks.update(taskId, {
-      completed,
-      completedAt: completed ? nowIso() : null,
-      updatedAt: nowIso(),
-    })
+    if (completed) {
+      const value = Math.max(0, Math.min(3, Math.round(rewardMinutes ?? REWARD_RULES.defaultRewardMinutes)))
+      await db.dailyTasks.update(taskId, {
+        completed: true,
+        completedAt: nowIso(),
+        completedRewardMinutes: value,
+        updatedAt: nowIso(),
+      })
+    } else {
+      await db.dailyTasks.update(taskId, {
+        completed: false,
+        completedAt: null,
+        completedRewardMinutes: null,
+        updatedAt: nowIso(),
+      })
+    }
     await recalculateDay(task.childId, task.date)
   })
   return syncDailyStar(task.childId, task.date)
@@ -351,8 +373,7 @@ export async function seedOnboarding(
         name: template.name,
         category: '习惯',
         emoji: template.emoji,
-        baseReward: REWARD_RULES.baseRewardMinutes,
-        extraReward: 0,
+        rewardMinutes: REWARD_RULES.defaultRewardMinutes,
         weekdays: [0, 1, 2, 3, 4, 5, 6],
         enabled: true,
         createdAt: now,

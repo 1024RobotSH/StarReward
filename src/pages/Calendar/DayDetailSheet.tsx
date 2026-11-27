@@ -2,6 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useRef, useState } from 'react'
 import { Sheet } from '../../components/common/Sheet'
 import { PinGateSheet } from '../../components/parent/PinGateSheet'
+import { CompleteTaskSheet, type CompleteTaskInfo } from '../../components/task/CompleteTaskSheet'
 import type { DailyTaskRow } from '../../database/schema'
 import { REWARD_RULES } from '../../engines/rewardEngine'
 import { getDailyComment, setParentComment, syncDailyComment } from '../../services/commentService'
@@ -37,8 +38,6 @@ type Props = {
   onClose: () => void
 }
 
-const TEMP_EXTRA_OPTIONS = [0, 1, 2]
-
 export function DayDetailSheet({ childId, dateKey, onClose }: Props) {
   const tasks = useLiveQuery(
     () => (childId !== undefined && dateKey ? getTasksForDate(childId, dateKey) : undefined),
@@ -67,12 +66,13 @@ export function DayDetailSheet({ childId, dateKey, onClose }: Props) {
   const [statusSheetOpen, setStatusSheetOpen] = useState(false)
   const [commentSheetOpen, setCommentSheetOpen] = useState(false)
   const [tempName, setTempName] = useState('')
-  const [tempExtra, setTempExtra] = useState(0)
   const [commentText, setCommentText] = useState('')
   const [gateOpen, setGateOpen] = useState(false)
   const [dayBonusSheetOpen, setDayBonusSheetOpen] = useState(false)
   const [dayBonusCorrection, setDayBonusCorrection] = useState<number | null>(null)
+  const [completeTask, setCompleteTask] = useState<CompleteTaskInfo | null>(null)
   const pendingOp = useRef<(() => void) | null>(null)
+  const pendingCompleteRef = useRef<number | null>(null)
 
   /** 家长操作门禁：设置家长 PIN 后需验证（未设置时仅确认弹窗保护） */
   const requireParent = (op: () => void) => {
@@ -125,20 +125,33 @@ export function DayDetailSheet({ childId, dateKey, onClose }: Props) {
   const statusMeta = DAY_STATUS_META[status]
   const displayComment = comment?.parentComment || comment?.autoComment || ''
 
-  const handleToggle = async (task: DailyTaskRow) => {
+  const handleToggle = (task: DailyTaskRow) => {
     if (busy) return
     if (!task.completed) {
-      setBusy(true)
-      try {
-        await setTaskCompleted(task.id!, true)
-      } finally {
-        setBusy(false)
-      }
+      // R18：完成任务先确认是否奖励与奖励时长
+      pendingCompleteRef.current = task.id!
+      setCompleteTask({
+        name: task.name,
+        emoji: task.emoji,
+        rewardMinutesSnapshot: task.rewardMinutesSnapshot,
+      })
       return
     }
     setUndoImpact(null)
     setUndoTask(task)
     void previewUndoImpact(task.id!).then(setUndoImpact)
+  }
+
+  const confirmComplete = async (rewardMinutes: number) => {
+    const taskId = pendingCompleteRef.current
+    if (taskId === null || busy) return
+    setBusy(true)
+    try {
+      await setTaskCompleted(taskId, true, rewardMinutes)
+      setCompleteTask(null)
+    } finally {
+      setBusy(false)
+    }
   }
 
   const confirmUndo = async () => {
@@ -182,7 +195,7 @@ export function DayDetailSheet({ childId, dateKey, onClose }: Props) {
     if (!name || busy) return
     setBusy(true)
     try {
-      await addTempTask(childId, dateKey, { name, extraReward: tempExtra })
+      await addTempTask(childId, dateKey, { name })
       setTempName('')
       setAddSheetOpen(false)
     } finally {
@@ -271,7 +284,9 @@ export function DayDetailSheet({ childId, dateKey, onClose }: Props) {
                   </span>
                 )}
               </span>
-              <span className="text-cocoa/60">+{task.baseRewardSnapshot + task.extraRewardSnapshot}分</span>
+              <span className="text-cocoa/60">
+                {task.completed ? task.completedRewardMinutes : task.rewardMinutesSnapshot}分
+              </span>
               <span className={task.completed ? 'font-bold text-green-700' : 'text-cocoa/40'}>
                 {task.completed ? '✓' : '完成'}
               </span>
@@ -399,21 +414,7 @@ export function DayDetailSheet({ childId, dateKey, onClose }: Props) {
           placeholder="例如：帮妈妈浇花"
           className="w-full rounded-2xl bg-white px-4 py-3 text-cocoa shadow-sm outline-none placeholder:text-cocoa/40"
         />
-        <p className="mt-3 mb-1 text-sm font-semibold">额外奖励（基础 2 分钟 + 额外）</p>
-        <div className="flex gap-2">
-          {TEMP_EXTRA_OPTIONS.map((extra) => (
-            <button
-              key={extra}
-              type="button"
-              onClick={() => setTempExtra(extra)}
-              className={`flex-1 rounded-2xl py-3 text-sm font-bold shadow-sm ${
-                tempExtra === extra ? 'bg-sun text-cocoa' : 'bg-white text-cocoa/60'
-              }`}
-            >
-              +{extra} 分 · 共{2 + extra}分
-            </button>
-          ))}
-        </div>
+        <p className="mt-3 text-xs text-cocoa/50">完成时再确认奖励时长</p>
         {isPast && (
           <p className="mt-3 text-xs text-cocoa/50">该日期早于今天，将作为补录记录保存并写入操作日志</p>
         )}
@@ -526,6 +527,15 @@ export function DayDetailSheet({ childId, dateKey, onClose }: Props) {
           保存点评
         </button>
       </Sheet>
+
+      {/* 完成任务：确认是否奖励与奖励时长（R18） */}
+      <CompleteTaskSheet
+        open={completeTask !== null}
+        task={completeTask}
+        busy={busy}
+        onClose={() => setCompleteTask(null)}
+        onConfirm={(rewardMinutes) => void confirmComplete(rewardMinutes)}
+      />
 
       {/* 家长 PIN 门禁（PRD 14.2） */}
       <PinGateSheet

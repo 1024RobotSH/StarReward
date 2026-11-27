@@ -1,12 +1,13 @@
 import { useState } from 'react'
 import { Sheet } from '../common/Sheet'
 import type { TaskTemplateRow } from '../../database/schema'
+import { REWARD_RULES } from '../../engines/rewardEngine'
 import { createTemplate, deleteTemplate, updateTemplate } from '../../services/taskService'
 import { TASK_CATEGORIES, TASK_EMOJIS, WEEKDAY_LABELS } from '../../utils/constants'
 
 /**
- * 任务模板编辑面板（新建/编辑/删除）。
- * 基础奖励固定 2 分钟（PRD 5.3），可配置额外奖励 +0/+1/+2。
+ * 任务编辑面板（新建/编辑/删除，R18）。
+ * 任务奖励 1-3 分钟（完成时默认值，单个任务最多 3 分钟）。
  */
 
 type Props = {
@@ -17,13 +18,13 @@ type Props = {
   onClose: () => void
 }
 
-const EXTRA_OPTIONS = [0, 1, 2]
-
 export function TemplateFormSheet({ open, initial, childId, onClose }: Props) {
   const [name, setName] = useState(initial?.name ?? '')
   const [emoji, setEmoji] = useState(initial?.emoji ?? '📚')
   const [category, setCategory] = useState(initial?.category ?? TASK_CATEGORIES[0])
-  const [extraReward, setExtraReward] = useState(initial?.extraReward ?? 0)
+  const [rewardMinutes, setRewardMinutes] = useState(
+    initial?.rewardMinutes ?? REWARD_RULES.defaultRewardMinutes,
+  )
   const [weekdays, setWeekdays] = useState<number[]>(
     initial?.weekdays ?? [0, 1, 2, 3, 4, 5, 6],
   )
@@ -49,7 +50,7 @@ export function TemplateFormSheet({ open, initial, childId, onClose }: Props) {
         name: name.trim(),
         category,
         emoji,
-        extraReward,
+        rewardMinutes,
         weekdays,
         enabled,
       }
@@ -80,7 +81,7 @@ export function TemplateFormSheet({ open, initial, childId, onClose }: Props) {
   }
 
   return (
-    <Sheet open={open} title={initial ? '编辑任务模板' : '新增任务模板'} onClose={onClose}>
+    <Sheet open={open} title={initial ? '编辑任务' : '新增任务'} onClose={onClose}>
       <label className="mb-1 block text-sm font-semibold">任务名称</label>
       <input
         type="text"
@@ -120,18 +121,18 @@ export function TemplateFormSheet({ open, initial, childId, onClose }: Props) {
         ))}
       </div>
 
-      <p className="mt-3 mb-1 text-sm font-semibold">奖励（基础 2 分钟 + 额外）</p>
+      <p className="mt-3 mb-1 text-sm font-semibold">任务奖励（完成时默认，最多 3 分钟）</p>
       <div className="flex gap-2">
-        {EXTRA_OPTIONS.map((extra) => (
+        {REWARD_RULES.rewardOptions.map((minutes) => (
           <button
-            key={extra}
+            key={minutes}
             type="button"
-            onClick={() => setExtraReward(extra)}
+            onClick={() => setRewardMinutes(minutes)}
             className={`flex-1 rounded-2xl py-2 text-sm font-bold shadow-sm ${
-              extraReward === extra ? 'bg-sun text-cocoa' : 'bg-white text-cocoa/60'
+              rewardMinutes === minutes ? 'bg-sun text-cocoa' : 'bg-white text-cocoa/60'
             }`}
           >
-            +{extra} 分 · 共{2 + extra}分
+            {minutes} 分钟
           </button>
         ))}
       </div>

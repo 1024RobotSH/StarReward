@@ -2,9 +2,9 @@ import type { TabKey } from '../../types'
 
 const TABS: { key: TabKey; emoji: string; label: string }[] = [
   { key: 'home', emoji: '🏠', label: '首页' },
-  { key: 'calendar', emoji: '📅', label: '日历' },
-  { key: 'growth', emoji: '📊', label: '成长' },
+  { key: 'journal', emoji: '📅', label: '记录' },
   { key: 'gifts', emoji: '🎁', label: '礼物' },
+  { key: 'mine', emoji: '👤', label: '我的' },
 ]
 
 type Props = {
@@ -12,7 +12,7 @@ type Props = {
   onChange: (tab: TabKey) => void
 }
 
-/** 底部四栏导航（PRD 3.1），适配 iPhone 底部安全区域 */
+/** 底部四栏导航（首页 / 记录 / 礼物 / 我的），适配 iPhone 底部安全区域 */
 export function BottomNav({ active, onChange }: Props) {
   return (
     <nav className="fixed inset-x-0 bottom-0 z-40 mx-auto max-w-md border-t border-cocoa/10 bg-white/90 backdrop-blur pb-[env(safe-area-inset-bottom)]">

@@ -6,7 +6,6 @@ import { Card } from '../../components/common/Card'
 import { GiftSettingSheet } from '../../components/gift/GiftSettingSheet'
 import { Sheet } from '../../components/common/Sheet'
 import { PinSettingsSheet } from '../../components/parent/PinSettingsSheet'
-import { StarAdjustSheet } from '../../components/star/StarAdjustSheet'
 import { db } from '../../database/db'
 import { updateChildProfile } from '../../services/taskService'
 import { APP_VERSION, CHILD_AVATARS } from '../../utils/constants'
@@ -14,44 +13,37 @@ import { OperationLogsView } from './OperationLogsView'
 import { TemplateManager } from './TemplateManager'
 
 /**
- * 家长设置页（PRD 3.2）。
- * Phase 2：任务模板管理、孩子信息编辑已接入 IndexedDB；
- * 星星、PIN、备份等入口按后续阶段开放。
+ * 「我的」页：孩子信息、任务管理、礼物目标、操作日志、家长 PIN、
+ * 备份恢复、CSV 导出与应用版本信息。
  */
-
-type Props = {
-  onBack: () => void
-}
 
 type MenuItem = {
   emoji: string
   label: string
   description: string
-  action?: 'templates' | 'gift' | 'starAdjust' | 'logs' | 'pin' | 'backup' | 'csv'
+  action?: 'templates' | 'gift' | 'logs' | 'pin' | 'backup' | 'csv'
 }
 
 const MENU_ITEMS: MenuItem[] = [
-  { emoji: '📋', label: '任务模板管理', description: '创建和管理任务模板：名称、图标、分类、出现星期、奖励与启停。', action: 'templates' },
+  { emoji: '📋', label: '任务管理', description: '创建和管理任务：名称、图标、分类、出现星期与奖励（1-3 分钟）。', action: 'templates' },
   { emoji: '🎁', label: '礼物目标设置', description: '设置礼物名称、图标与目标星星数；新目标自动停用旧目标。', action: 'gift' },
-  { emoji: '⭐', label: '星星人工调整', description: '补偿或修正星星，每次调整必须填写原因并写入流水。', action: 'starAdjust' },
-  { emoji: '📜', label: '操作日志', description: '查看模板、补录、状态、星星调整等操作记录及修改前后数据。', action: 'logs' },
+  { emoji: '📜', label: '操作日志', description: '查看任务、补录、状态、星星调整等操作记录及修改前后数据。', action: 'logs' },
   { emoji: '🔒', label: '家长 PIN', description: '设置、修改或关闭家长 PIN，加盐哈希保存，不写入备份。', action: 'pin' },
   { emoji: '💾', label: '数据备份与恢复', description: 'JSON 完整备份与整体替换恢复，校验通过后执行，恢复前自动备份。', action: 'backup' },
-  { emoji: '📄', label: 'CSV 数据导出', description: '任务明细、奖励汇总、星星流水、兑换历史，Excel 可直接打开。', action: 'csv' },
+  { emoji: '📄', label: 'CSV 数据导出', description: '一键导出全部数据（任务、奖励、星星流水、兑换历史）。', action: 'csv' },
 ]
 
-export function Settings({ onBack }: Props) {
+export function Settings() {
   const [view, setView] = useState<'menu' | 'templates' | 'logs'>('menu')
   const [activeItem, setActiveItem] = useState<MenuItem | null>(null)
   const [profileSheetOpen, setProfileSheetOpen] = useState(false)
   const [profileName, setProfileName] = useState('')
   const [profileAvatar, setProfileAvatar] = useState('')
   const [savingProfile, setSavingProfile] = useState(false)
-  const [giftSheetOpen, setGiftSheetOpen] = useState(false)
-  const [adjustSheetOpen, setAdjustSheetOpen] = useState(false)
   const [pinSheetOpen, setPinSheetOpen] = useState(false)
   const [backupSheetOpen, setBackupSheetOpen] = useState(false)
   const [csvSheetOpen, setCsvSheetOpen] = useState(false)
+  const [giftSheetOpen, setGiftSheetOpen] = useState(false)
 
   const child = useLiveQuery(() => db.childProfiles.toCollection().first(), [])
 
@@ -95,10 +87,6 @@ export function Settings({ onBack }: Props) {
       setGiftSheetOpen(true)
       return
     }
-    if (item.action === 'starAdjust') {
-      setAdjustSheetOpen(true)
-      return
-    }
     if (item.action === 'pin') {
       setPinSheetOpen(true)
       return
@@ -116,16 +104,8 @@ export function Settings({ onBack }: Props) {
 
   return (
     <div className="px-5 pt-8 pb-32">
-      <header className="mb-4 flex items-center gap-3">
-        <button
-          type="button"
-          onClick={onBack}
-          className="rounded-full bg-white/80 px-4 py-2 text-lg shadow-sm"
-          aria-label="返回"
-        >
-          ←
-        </button>
-        <h1 className="text-xl font-bold">家长设置</h1>
+      <header className="mb-4">
+        <h1 className="text-xl font-bold">我的</h1>
       </header>
 
       {/* 孩子信息 */}
@@ -158,11 +138,11 @@ export function Settings({ onBack }: Props) {
 
       {/* 应用信息 */}
       <Card className="mt-4">
-        <p className="text-sm font-bold">应用信息</p>
+        <p className="text-sm font-bold">关于星愿</p>
         <p className="mt-1 text-xs text-cocoa/60">
-          星愿 v{APP_VERSION} · 正式版（PWA）
+          星愿 v{APP_VERSION}
           <br />
-          数据存储：本地 IndexedDB（Dexie）
+          数据存储：本地 IndexedDB（Dexie），无云端依赖
           <br />
           部署：GitHub Actions → GitHub Pages
           <br />
@@ -173,18 +153,6 @@ export function Settings({ onBack }: Props) {
       {/* 功能说明面板 */}
       <Sheet open={activeItem !== null} title={activeItem?.label ?? ''} onClose={() => setActiveItem(null)}>
         <p className="text-sm">{activeItem?.description}</p>
-        {activeItem?.action === 'templates' && (
-          <button
-            type="button"
-            onClick={() => {
-              setView('templates')
-              setActiveItem(null)
-            }}
-            className="mt-4 w-full rounded-2xl bg-sun py-3 font-bold text-cocoa shadow"
-          >
-            打开任务模板管理
-          </button>
-        )}
       </Sheet>
 
       {/* 孩子信息编辑 */}
@@ -226,13 +194,6 @@ export function Settings({ onBack }: Props) {
         open={giftSheetOpen}
         childId={child?.id}
         onClose={() => setGiftSheetOpen(false)}
-      />
-
-      {/* 星星人工调整 */}
-      <StarAdjustSheet
-        open={adjustSheetOpen}
-        childId={child?.id}
-        onClose={() => setAdjustSheetOpen(false)}
       />
 
       {/* 家长 PIN 设置 */}

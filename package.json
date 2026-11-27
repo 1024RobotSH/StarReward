@@ -17,6 +17,7 @@
     "dayjs": "^1.11.13",
     "dexie": "^4.4.7",
     "dexie-react-hooks": "^4.4.0",
+    "jszip": "^3.10.2",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
     "recharts": "^3.11.1"

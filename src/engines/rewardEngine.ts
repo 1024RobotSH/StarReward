@@ -1,21 +1,22 @@
 /**
- * 奖励计算引擎（PRD 第六章 + 补充决议 R17）
+ * 奖励计算引擎（PRD 第六章 + 补充决议 R17/R18）
  *
  * 纯函数实现，不依赖数据库与 UI：
- * - 每完成一项任务，获得该任务的奖励分钟数（基础 + 额外）。
+ * - 完成奖励模型（R18）：完成任务时由家长确认奖励时长（1/2/3 分钟，
+ *   单个任务最多 3 分钟；可不给奖励 = 0 分钟）。
  * - 完成 2 项及以上，额外奖励 5 分钟（多任务奖励）。
- * - 当天整体奖励（dayBonusMinutes）：家长为某天设置的额外奖励，不计入单项任务，
- *   仅当当天至少完成 1 项任务时计入总时长（R17）。
+ * - 当天整体奖励（R17）：家长为某天设置，不计入单项任务，
+ *   仅当当天至少完成 1 项任务时计入总时长。
  * - 当天总奖励严格大于 10 分钟时，获得 1 颗星星（10 分钟整不获星）。
  * - 每天最多获得 1 颗星星。
  * - 奖励结果只由当天任务的当前有效状态推导，与点击次数无关（PRD 6.4）。
  */
 
 export const REWARD_RULES = {
-  /** 单项基础奖励（分钟） */
-  baseRewardMinutes: 2,
-  /** 单项额外奖励可选值（+0/+1/+2 分钟） */
-  extraRewardOptions: [0, 1, 2] as const,
+  /** 单项任务奖励可选值（分钟）：1/2/3，单个任务最多 3 分钟（R18） */
+  rewardOptions: [1, 2, 3] as const,
+  /** 完成时默认奖励（分钟） */
+  defaultRewardMinutes: 2,
   /** 多任务额外奖励（分钟） */
   multiTaskBonusMinutes: 5,
   /** 触发多任务额外奖励的最少完成任务数 */
@@ -31,8 +32,8 @@ export const REWARD_RULES = {
 export type RewardTaskInput = {
   /** 是否完成 */
   completed: boolean
-  /** 该任务的总奖励分钟数（基础 + 额外，来自历史快照） */
-  rewardMinutes: number
+  /** 完成时的实际奖励分钟数（0-3，完成时由家长确认，R18） */
+  completedRewardMinutes: number
 }
 
 export type RewardOptions = {
@@ -58,7 +59,7 @@ export function calculateDailyReward(
 ): RewardResult {
   const completedTasks = tasks.filter((task) => task.completed)
   const completedCount = completedTasks.length
-  const taskMinutes = completedTasks.reduce((sum, task) => sum + task.rewardMinutes, 0)
+  const taskMinutes = completedTasks.reduce((sum, task) => sum + task.completedRewardMinutes, 0)
   const multiTaskBonus =
     completedCount >= REWARD_RULES.multiTaskBonusThreshold
       ? REWARD_RULES.multiTaskBonusMinutes

@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Card } from '../../components/common/Card'
 import { PinGateSheet } from '../../components/parent/PinGateSheet'
 import { Sheet } from '../../components/common/Sheet'
+import { CompleteTaskSheet, type CompleteTaskInfo } from '../../components/task/CompleteTaskSheet'
 import { db } from '../../database/db'
 import type { DailyTaskRow } from '../../database/schema'
 import { REWARD_RULES } from '../../engines/rewardEngine'
@@ -29,17 +30,15 @@ import { DAY_STATUS_META } from '../../utils/constants'
 import { formatDateKey, todayKey } from '../../utils/dateKey'
 
 /**
- * 首页：今日任务与奖励（PRD 4.2），数据来自 IndexedDB。
+ * 首页：今日任务与奖励，数据来自 IndexedDB。
  * 奖励由 rewardEngine 从任务当前状态推导，不随点击次数累计（PRD 6.4）。
  */
 
 type Props = {
-  onOpenSettings: () => void
+  onGoMine: () => void
 }
 
-const TEMP_EXTRA_OPTIONS = [0, 1, 2]
-
-export function Home({ onOpenSettings }: Props) {
+export function Home({ onGoMine }: Props) {
   const today = useMemo(() => todayKey(), [])
   const child = useLiveQuery(() => db.childProfiles.toCollection().first(), [])
   const tasks = useLiveQuery(
@@ -72,12 +71,13 @@ export function Home({ onOpenSettings }: Props) {
   const [statusSheetOpen, setStatusSheetOpen] = useState(false)
   const [commentSheetOpen, setCommentSheetOpen] = useState(false)
   const [tempName, setTempName] = useState('')
-  const [tempExtra, setTempExtra] = useState(0)
   const [commentText, setCommentText] = useState('')
   const [gateOpen, setGateOpen] = useState(false)
   const [dayBonusSheetOpen, setDayBonusSheetOpen] = useState(false)
   const [dayBonusCorrection, setDayBonusCorrection] = useState<number | null>(null)
+  const [completeTask, setCompleteTask] = useState<CompleteTaskInfo | null>(null)
   const pendingOp = useRef<(() => void) | null>(null)
+  const pendingCompleteRef = useRef<number | null>(null)
 
   /** 家长操作门禁：设置家长 PIN 后需验证（未设置时仅确认弹窗保护） */
   const requireParent = (op: () => void) => {
@@ -115,20 +115,31 @@ export function Home({ onOpenSettings }: Props) {
   const handleToggle = (task: DailyTaskRow) => {
     if (busy || !tasks) return
     if (!task.completed) {
-      void (async () => {
-        setBusy(true)
-        try {
-          const syncResult = await setTaskCompleted(task.id!, true)
-          if (syncResult?.state === 'earned') {
-            setCelebrate(true)
-            window.setTimeout(() => setCelebrate(false), 2200)
-          }
-        } finally {
-          setBusy(false)
-        }
-      })()
+      // R18：完成任务先确认是否奖励与奖励时长
+      setCompleteTask({
+        name: task.name,
+        emoji: task.emoji,
+        rewardMinutesSnapshot: task.rewardMinutesSnapshot,
+      })
+      pendingCompleteRef.current = task.id!
     } else {
       requireParent(() => openUndoSheet(task))
+    }
+  }
+
+  const confirmComplete = async (rewardMinutes: number) => {
+    const taskId = pendingCompleteRef.current
+    if (taskId === null || busy) return
+    setBusy(true)
+    try {
+      const syncResult = await setTaskCompleted(taskId, true, rewardMinutes)
+      setCompleteTask(null)
+      if (syncResult?.state === 'earned') {
+        setCelebrate(true)
+        window.setTimeout(() => setCelebrate(false), 2200)
+      }
+    } finally {
+      setBusy(false)
     }
   }
 
@@ -182,7 +193,7 @@ export function Home({ onOpenSettings }: Props) {
     if (!name || !child || busy) return
     setBusy(true)
     try {
-      await addTempTask(child.id!, today, { name, extraReward: tempExtra })
+      await addTempTask(child.id!, today, { name })
       setTempName('')
       setTempSheetOpen(false)
     } finally {
@@ -221,17 +232,7 @@ export function Home({ onOpenSettings }: Props) {
     <div className="pb-32">
       {/* 顶部区域 */}
       <header className="px-5 pt-8 pb-4">
-        <div className="flex items-center justify-between">
-          <h1 className="text-2xl font-bold">星愿</h1>
-          <button
-            type="button"
-            onClick={onOpenSettings}
-            className="rounded-full bg-white/70 px-3 py-1.5 text-lg shadow-sm"
-            aria-label="家长设置"
-          >
-            ⚙️
-          </button>
-        </div>
+        <h1 className="text-2xl font-bold">星愿</h1>
         <div className="mt-3 inline-block rounded-full bg-white/70 px-4 py-1.5 text-base font-semibold shadow-sm">
           ⭐ 我的星星：{balance ?? '…'}颗
         </div>
@@ -258,7 +259,7 @@ export function Home({ onOpenSettings }: Props) {
             </button>
             <button
               type="button"
-              onClick={onOpenSettings}
+              onClick={onGoMine}
               className="flex-1 rounded-2xl bg-sun py-2 text-xs font-bold text-cocoa shadow"
             >
               去备份
@@ -319,7 +320,7 @@ export function Home({ onOpenSettings }: Props) {
                         )}
                       </span>
                       <span className="block text-sm text-cocoa/60">
-                        奖励 {task.baseRewardSnapshot + task.extraRewardSnapshot} 分钟
+                        {task.completed ? task.completedRewardMinutes : task.rewardMinutesSnapshot}分钟
                       </span>
                     </span>
                     {task.completed ? (
@@ -336,7 +337,7 @@ export function Home({ onOpenSettings }: Props) {
                 {tasks!.length === 0 && (
                   <Card>
                     <p className="text-sm text-cocoa/50">
-                      今天还没有任务。家长可以在 ⚙️ 设置中添加任务模板哦。
+                      今天还没有任务。家长可以在「我的」→「任务管理」中添加任务哦。
                     </p>
                   </Card>
                 )}
@@ -438,26 +439,12 @@ export function Home({ onOpenSettings }: Props) {
           placeholder="例如：帮妈妈浇花"
           className="w-full rounded-2xl bg-white px-4 py-3 text-cocoa shadow-sm outline-none placeholder:text-cocoa/40"
         />
-        <p className="mt-3 mb-1 text-sm font-semibold">额外奖励（基础 2 分钟 + 额外）</p>
-        <div className="flex gap-2">
-          {TEMP_EXTRA_OPTIONS.map((extra) => (
-            <button
-              key={extra}
-              type="button"
-              onClick={() => setTempExtra(extra)}
-              className={`flex-1 rounded-2xl py-3 text-sm font-bold shadow-sm ${
-                tempExtra === extra ? 'bg-sun text-cocoa' : 'bg-white text-cocoa/60'
-              }`}
-            >
-              +{extra} 分 · 共{2 + extra}分
-            </button>
-          ))}
-        </div>
+        <p className="mt-3 text-xs text-cocoa/50">完成时再确认奖励时长</p>
         <button
           type="button"
           onClick={() => void handleAddTemp()}
-          disabled={busy}
-          className="mt-4 w-full rounded-2xl bg-sun py-3 font-bold text-cocoa shadow disabled:opacity-60"
+          disabled={busy || !tempName.trim()}
+          className="mt-4 w-full rounded-2xl bg-sun py-3 font-bold text-cocoa shadow disabled:opacity-50"
         >
           添加任务
         </button>
@@ -564,6 +551,15 @@ export function Home({ onOpenSettings }: Props) {
           </button>
         </div>
       </Sheet>
+
+      {/* 完成任务：确认是否奖励与奖励时长（R18） */}
+      <CompleteTaskSheet
+        open={completeTask !== null}
+        task={completeTask}
+        busy={busy}
+        onClose={() => setCompleteTask(null)}
+        onConfirm={(rewardMinutes) => void confirmComplete(rewardMinutes)}
+      />
 
       {/* 家长 PIN 门禁 */}
       <PinGateSheet

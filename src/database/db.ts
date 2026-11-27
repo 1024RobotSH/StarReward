@@ -14,7 +14,7 @@ import type {
 
 export const DB_NAME = 'star-reward-house'
 /** 数据库版本：结构变更必须递增版本并编写迁移（PRD 12.3） */
-export const DB_VERSION = 2
+export const DB_VERSION = 3
 
 class StarRewardDB extends Dexie {
   childProfiles!: EntityTable<ChildProfileRow, 'id'>
@@ -56,6 +56,33 @@ class StarRewardDB extends Dexie {
           .toCollection()
           .modify((record) => {
             record.dayBonusMinutes = 0
+          })
+      })
+
+    // v3（R18）：完成时奖励模型 —— 模板与任务改为单一奖励值（1-3 分钟），
+    // 旧数据按 基础+额外 换算并封顶 3 分钟（保留已有数据）
+    this.version(3)
+      .stores({
+        dailyTasks: '++id, [childId+date], &[childId+date+sourceTemplateId], completed',
+        taskTemplates: '++id, childId, enabled',
+      })
+      .upgrade(async (tx) => {
+        const clampReward = (value: unknown): number =>
+          Math.max(1, Math.min(3, Math.round(Number(value) || 2)))
+        await tx
+          .table('dailyTasks')
+          .toCollection()
+          .modify((task) => {
+            const legacy = Number(task.baseRewardSnapshot ?? 0) + Number(task.extraRewardSnapshot ?? 0)
+            task.rewardMinutesSnapshot = clampReward(legacy)
+            task.completedRewardMinutes = task.completed ? clampReward(legacy) : null
+          })
+        await tx
+          .table('taskTemplates')
+          .toCollection()
+          .modify((template) => {
+            const legacy = Number(template.baseReward ?? 0) + Number(template.extraReward ?? 0)
+            template.rewardMinutes = clampReward(legacy)
           })
       })
   }

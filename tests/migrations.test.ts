@@ -81,13 +81,40 @@ describe('数据库迁移（PRD 12.3）', () => {
     const record = await db.dailyRecords.get(recordId)
     expect(record?.date).toBe('2026-11-27')
     expect(record?.dayStatus).toBe('normal')
-    expect(record?.dayBonusMinutes).toBe(0) // 新字段补 0（R17）
+    expect(record?.dayBonusMinutes).toBe(0) // v2 新字段补 0（R17）
     const tasks = await db.dailyTasks.toArray()
     expect(tasks).toHaveLength(1)
     expect(tasks[0].name).toBe('旧任务')
     expect(tasks[0].completed).toBe(true)
+    // v3 迁移：旧基础+额外（2+0）换算为单一奖励值（R18）
+    expect(tasks[0].rewardMinutesSnapshot).toBe(2)
+    expect(tasks[0].completedRewardMinutes).toBe(2)
     const txs = await db.starTransactions.toArray()
     expect(txs).toHaveLength(1)
     expect(txs[0].balanceAfter).toBe(1)
+  })
+
+  it('v1 模板（基础 2 + 额外 2）迁移后奖励封顶为 3 分钟', async () => {
+    const old = new Dexie('star-reward-house')
+    old.version(1).stores(V1_STORES)
+    await old.open()
+    const templateId = (await old.table('taskTemplates').add({
+      childId: 1,
+      name: '旧模板',
+      category: '生活',
+      emoji: '📚',
+      baseReward: 2,
+      extraReward: 2,
+      weekdays: [0, 1, 2, 3, 4, 5, 6],
+      enabled: true,
+      createdAt: '2026-11-01T00:00:00.000Z',
+      updatedAt: '2026-11-01T00:00:00.000Z',
+    })) as number
+    old.close()
+
+    await db.open()
+    const template = await db.taskTemplates.get(templateId)
+    expect(template?.name).toBe('旧模板')
+    expect(template?.rewardMinutes).toBe(3) // 2+2=4 封顶 3（R18）
   })
 })

@@ -41,8 +41,7 @@ async function makeTemplate(childId: number, name = '测试任务'): Promise<num
     name,
     category: '生活',
     emoji: '📚',
-    baseReward: 2,
-    extraReward: 0,
+    rewardMinutes: 2,
     weekdays: [0, 1, 2, 3, 4, 5, 6],
     enabled: true,
     createdAt: FIXED_NOW,
@@ -84,7 +83,7 @@ describe('月历总览与统计输入', () => {
 describe('历史补录（PRD 9.3）', () => {
   it('历史日期添加任务标记为补录并写入操作日志', async () => {
     const childId = await makeChild()
-    await addTempTask(childId, '2026-11-20', { name: '补录浇花', extraReward: 0 })
+    await addTempTask(childId, '2026-11-20', { name: '补录浇花' })
     const tasks = await db.dailyTasks
       .where('[childId+date]')
       .equals([childId, '2026-11-20'])
@@ -99,8 +98,8 @@ describe('历史补录（PRD 9.3）', () => {
 
   it('getMonthBackfillCount 统计补录任务数', async () => {
     const childId = await makeChild()
-    await addTempTask(childId, '2026-11-20', { name: '补录浇花', extraReward: 0 })
-    await addTempTask(childId, '2026-11-21', { name: '补录读书', extraReward: 1 })
+    await addTempTask(childId, '2026-11-20', { name: '补录浇花' })
+    await addTempTask(childId, '2026-11-21', { name: '补录读书' })
     expect(await getMonthBackfillCount(childId, '2026-11')).toBe(2)
   })
 })

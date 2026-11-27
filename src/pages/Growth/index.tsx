@@ -127,7 +127,7 @@ export function Growth() {
   }
 
   return (
-    <div className="px-5 pt-8 pb-32">
+    <div className="px-5 pt-2 pb-32">
       <header className="mb-4 flex items-center justify-between">
         <h1 className="text-xl font-bold">成长记录</h1>
         <div className="flex rounded-full bg-white/80 p-1 shadow-sm">

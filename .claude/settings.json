@@ -30,7 +30,9 @@
       "Bash(curl -s 'https://1024RobotSH.github.io/StarReward/')",
       "Bash(curl -s --retry 10 --retry-delay 1 --retry-connrefused -o /dev/null -w 'preview: HTTP %{http_code}\\\\n' http://localhost:4173/StarReward/)",
       "Bash(node scripts/verify-home.mjs)",
-      "Bash(grep -oE 'id=\"root\">.{0,100}')"
+      "Bash(grep -oE 'id=\"root\">.{0,100}')",
+      "Bash(grep -oE 'id=\"root\">.{0,80}')",
+      "Bash(python -)"
     ]
   }
 }

@@ -1,8 +1,10 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Card } from '../../components/common/Card'
+import { PinGateSheet } from '../../components/parent/PinGateSheet'
 import { ProgressBar } from '../../components/common/ProgressBar'
 import { Sheet } from '../../components/common/Sheet'
+import { StarAdjustSheet } from '../../components/star/StarAdjustSheet'
 import { db } from '../../database/db'
 import { getActiveGift, listRedemptions, redeemGift } from '../../services/giftService'
 import { hasPin, isParentUnlocked, unlockParentSession, verifyPin } from '../../services/pinService'
@@ -41,6 +43,19 @@ export function Gifts() {
   const [redeemPin, setRedeemPin] = useState('')
   const [busy, setBusy] = useState(false)
   const [celebrated, setCelebrated] = useState<{ name: string; emoji: string } | null>(null)
+  const [adjustSheetOpen, setAdjustSheetOpen] = useState(false)
+  const [gateOpen, setGateOpen] = useState(false)
+  const pendingOp = useRef<(() => void) | null>(null)
+
+  /** 家长操作门禁：设置家长 PIN 后需验证（未设置时仅确认弹窗保护） */
+  const requireParent = (op: () => void) => {
+    if (hasPin() && !isParentUnlocked()) {
+      pendingOp.current = op
+      setGateOpen(true)
+      return
+    }
+    op()
+  }
 
   const loading =
     !child || balance === undefined || redemptions === undefined || transactions === undefined
@@ -104,8 +119,19 @@ export function Gifts() {
 
       {/* 星星账户（余额由流水推导） */}
       <Card>
-        <p className="text-xs text-cocoa/60">当前星星余额</p>
-        <p className="mt-1 text-4xl font-bold">⭐ {balance} 颗</p>
+        <div className="flex items-start justify-between">
+          <div>
+            <p className="text-xs text-cocoa/60">当前星星余额</p>
+            <p className="mt-1 text-4xl font-bold">⭐ {balance} 颗</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => requireParent(() => setAdjustSheetOpen(true))}
+            className="rounded-full bg-white px-3 py-1.5 text-xs font-bold text-cocoa shadow-sm"
+          >
+            ⭐ 人工调整
+          </button>
+        </div>
         <p className="mt-2 text-xs text-cocoa/50">余额由星星流水自动计算，跨月不清零</p>
       </Card>
 
@@ -246,6 +272,29 @@ export function Gifts() {
           </>
         )}
       </Sheet>
+
+      {/* 星星人工调整（家长操作） */}
+      <StarAdjustSheet
+        open={adjustSheetOpen}
+        childId={child?.id}
+        onClose={() => setAdjustSheetOpen(false)}
+      />
+
+      {/* 家长 PIN 门禁 */}
+      <PinGateSheet
+        open={gateOpen}
+        title="家长确认"
+        onSuccess={() => {
+          setGateOpen(false)
+          const op = pendingOp.current
+          pendingOp.current = null
+          if (op) op()
+        }}
+        onClose={() => {
+          setGateOpen(false)
+          pendingOp.current = null
+        }}
+      />
 
       {/* 兑换成功庆祝 */}
       {celebrated && (

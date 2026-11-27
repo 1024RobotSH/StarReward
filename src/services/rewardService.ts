@@ -11,11 +11,10 @@ import { calculateDailyReward, type RewardResult } from '../engines/rewardEngine
 
 export type SummarizableTask = {
   completed: boolean
-  baseRewardSnapshot: number
-  extraRewardSnapshot: number
+  completedRewardMinutes: number | null
 }
 
-/** 将每日任务（快照奖励）与当天整体奖励（R17）转为引擎输入并计算 */
+/** 将每日任务（完成时确认的奖励，R18）与当天整体奖励（R17）转为引擎输入并计算 */
 export function summarizeTasks(
   tasks: readonly SummarizableTask[],
   dayBonusMinutes = 0,
@@ -23,7 +22,7 @@ export function summarizeTasks(
   return calculateDailyReward(
     tasks.map((task) => ({
       completed: task.completed,
-      rewardMinutes: task.baseRewardSnapshot + task.extraRewardSnapshot,
+      completedRewardMinutes: task.completed ? (task.completedRewardMinutes ?? 0) : 0,
     })),
     { dayBonusMinutes },
   )

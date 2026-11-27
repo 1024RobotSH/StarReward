@@ -36,8 +36,7 @@ async function makeTemplate(childId: number, overrides: Record<string, unknown> 
     name: '测试任务',
     category: '生活',
     emoji: '📚',
-    baseReward: 2,
-    extraReward: 0,
+    rewardMinutes: 2,
     weekdays: [0, 1, 2, 3, 4, 5, 6],
     enabled: true,
     createdAt: FIXED_NOW,
@@ -106,14 +105,16 @@ describe('每日获星（PRD 7.2）', () => {
 
   it('总奖励恰好 10 分钟不产生流水', async () => {
     const childId = await makeChild('2026-11-26')
-    await makeTemplate(childId, { name: '任务A', extraReward: 0 }) // 2 分钟
-    await makeTemplate(childId, { name: '任务B', extraReward: 1 }) // 3 分钟
+    await makeTemplate(childId, { name: '任务A' })
+    await makeTemplate(childId, { name: '任务B' })
     await ensureTasksThrough(childId, '2026-11-27')
     const tasks = await db.dailyTasks
       .where('[childId+date]')
       .equals([childId, '2026-11-27'])
       .toArray()
-    for (const task of tasks) await setTaskCompleted(task.id!, true)
+    // 完成时分别确认 2 分与 3 分：2+3+5 = 10
+    await setTaskCompleted(tasks[0].id!, true, 2)
+    await setTaskCompleted(tasks[1].id!, true, 3)
     expect(await recalculateDay(childId, '2026-11-27')).toMatchObject({
       totalMinutes: 10,
       starEarned: 0,

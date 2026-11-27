@@ -24,8 +24,8 @@ export type TaskTemplateRow = {
   name: string
   category: string
   emoji: string
-  baseReward: number
-  extraReward: number
+  /** 任务奖励（分钟，1-3；完成时的默认值，R18） */
+  rewardMinutes: number
   /** 出现星期：0-6，周一=0（R2） */
   weekdays: number[]
   enabled: boolean
@@ -47,7 +47,7 @@ export type DailyRecordRow = {
   isBackfilled: boolean
 }
 
-/** 每日任务（奖励字段为生成时快照，PRD 5.4） */
+/** 每日任务（奖励快照 + 完成时确认的实际奖励，R18） */
 export type DailyTaskRow = {
   id?: number
   childId: number
@@ -56,8 +56,10 @@ export type DailyTaskRow = {
   name: string
   category: string
   emoji: string
-  baseRewardSnapshot: number
-  extraRewardSnapshot: number
+  /** 生成时任务奖励快照（分钟，1-3，完成时默认值） */
+  rewardMinutesSnapshot: number
+  /** 完成时的实际奖励分钟数（0-3，完成时由家长确认；未完成为 null，R18） */
+  completedRewardMinutes: number | null
   completed: boolean
   completedAt: string | null
   source: 'fixed' | 'temp'

@@ -26,7 +26,7 @@ export function Calendar() {
   const byDate = new Map((overview ?? []).map((item) => [item.dateKey, item]))
 
   return (
-    <div className="px-5 pt-8 pb-32">
+    <div className="px-5 pt-2 pb-32">
       <header className="mb-4">
         <div className="flex items-center justify-between">
           <button

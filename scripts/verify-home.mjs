@@ -107,12 +107,17 @@ await evaluate(
 )
 await navigate(BASE)
 await sleep(2000)
-const home = await evaluate(`document.getElementById('root')?.innerText?.slice(0, 200) ?? ''`)
+const home = await evaluate(`document.getElementById('root')?.innerText?.slice(0, 600) ?? ''`)
 const hasFatal = home.includes('星愿加载失败')
 console.log('[2] 老用户首页:', JSON.stringify(home))
 console.log('[3] 运行时异常数:', runtimeErrors.length, runtimeErrors.slice(0, 3))
 
-const passed = !hasFatal && home.includes('今日任务') && runtimeErrors.length === 0
+const passed =
+  !hasFatal &&
+  home.includes('今日任务') &&
+  home.includes('记录') &&
+  home.includes('我的') &&
+  runtimeErrors.length === 0
 console.log(passed ? '✅ PASS：首页正常渲染，无运行时异常' : '❌ FAIL')
 
 ws.close()

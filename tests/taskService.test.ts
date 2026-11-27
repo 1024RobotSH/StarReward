@@ -41,8 +41,7 @@ async function makeTemplate(childId: number, overrides: Partial<TaskTemplateRow>
     name: '测试任务',
     category: '生活',
     emoji: '📚',
-    baseReward: 2,
-    extraReward: 0,
+    rewardMinutes: 2,
     weekdays: [0, 1, 2, 3, 4, 5, 6],
     enabled: true,
     createdAt: FIXED_NOW,
@@ -103,11 +102,11 @@ describe('固定任务生成（R3）', () => {
 describe('奖励快照（PRD 5.4）', () => {
   it('模板修改不影响已生成任务与历史奖励', async () => {
     const childId = await makeChild('2026-11-26')
-    const templateId = await makeTemplate(childId, { extraReward: 0 })
+    const templateId = await makeTemplate(childId, { rewardMinutes: 2 })
     await ensureTasksThrough(childId, '2026-11-27')
-    await updateTemplate(templateId, { extraReward: 2 })
+    await updateTemplate(templateId, { rewardMinutes: 3 })
     const tasks = await getTasksForDate(childId, '2026-11-27')
-    expect(tasks[0].extraRewardSnapshot).toBe(0)
+    expect(tasks[0].rewardMinutesSnapshot).toBe(2)
     await setTaskCompleted(tasks[0].id!, true)
     const summary = await recalculateDay(childId, '2026-11-27')
     expect(summary.taskMinutes).toBe(2) // 仍按快照 2 分钟计算
@@ -143,11 +142,13 @@ describe('完成与撤销（PRD 6.4 / 19.1）', () => {
 
   it('总奖励恰好 10 分钟不获星（严格大于）', async () => {
     const childId = await makeChild('2026-11-26')
-    await makeTemplate(childId, { name: '任务A', extraReward: 0 }) // 2 分钟
-    await makeTemplate(childId, { name: '任务B', extraReward: 1 }) // 3 分钟
+    await makeTemplate(childId, { name: '任务A' })
+    await makeTemplate(childId, { name: '任务B' })
     await ensureTasksThrough(childId, '2026-11-27')
     const tasks = await getTasksForDate(childId, '2026-11-27')
-    for (const task of tasks) await setTaskCompleted(task.id!, true)
+    // 完成时分别确认 2 分与 3 分：2+3+5 = 10
+    await setTaskCompleted(tasks[0].id!, true, 2)
+    await setTaskCompleted(tasks[1].id!, true, 3)
     const summary = await recalculateDay(childId, '2026-11-27')
     expect(summary.totalMinutes).toBe(10)
     expect(summary.starEarned).toBe(0)
@@ -172,7 +173,7 @@ describe('临时任务（PRD 5.1）', () => {
     const childId = await makeChild('2026-11-26')
     await makeTemplate(childId)
     await ensureTasksThrough(childId, '2026-11-27')
-    const tempId = await addTempTask(childId, '2026-11-27', { name: '帮妈妈浇花', extraReward: 0 })
+    const tempId = await addTempTask(childId, '2026-11-27', { name: '帮妈妈浇花' })
     const all = await getTasksForDate(childId, '2026-11-27')
     const fixed = all.find((t) => t.source === 'fixed')!
     await setTaskCompleted(fixed.id!, true)
@@ -216,13 +217,12 @@ describe('孩子档案与模板', () => {
       name: '新任务',
       category: '生活',
       emoji: '🥣',
-      extraReward: 1,
+      rewardMinutes: 3,
       weekdays: [0, 1],
       enabled: true,
     })
     const template = await db.taskTemplates.get(id)
-    expect(template?.baseReward).toBe(2)
-    expect(template?.extraReward).toBe(1)
+    expect(template?.rewardMinutes).toBe(3)
   })
 })
 
