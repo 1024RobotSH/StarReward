@@ -7,6 +7,12 @@ import { VitePWA } from 'vite-plugin-pwa'
 export default defineConfig({
   base: '/StarReward/',
 
+  build: {
+    // 兼容旧版 iOS Safari：Vite 7 默认目标是 baseline-widely-available（≈Safari 16+），
+    // 旧设备会因无法解析新语法而白屏；降到 es2019 后由 esbuild 转译全部依赖
+    target: 'es2019',
+  },
+
   plugins: [
     react(),
     tailwindcss(),

@@ -1,7 +1,7 @@
 import type { DayStatus } from '../types'
 
 /** 应用版本（重要更新在设置页展示，PRD 16.5） */
-export const APP_VERSION = '1.0.0'
+export const APP_VERSION = '1.0.1'
 
 /** 每日状态展示元数据（PRD 8.1） */
 export const DAY_STATUS_META: Record<DayStatus, { label: string; emoji: string }> = {

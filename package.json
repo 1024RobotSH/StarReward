@@ -1,7 +1,7 @@
 {
   "name": "star-reward-house",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.0.1",
   "type": "module",
   "description": "星愿 - 儿童任务管理与成长奖励工具",
   "scripts": {

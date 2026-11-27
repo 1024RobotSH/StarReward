@@ -17,7 +17,15 @@
       "Bash(curl -s \"https://api.github.com/repos/1024RobotSH/StarReward/actions/runs?per_page=3\")",
       "Bash(curl -s \"https://api.github.com/repos/1024RobotSH/StarReward/actions/runs?per_page=5\")",
       "Bash(curl -s \"https://api.github.com/repos/1024RobotSH/StarReward/branches/main\")",
-      "Bash(node scripts/generate-icons.mjs)"
+      "Bash(node scripts/generate-icons.mjs)",
+      "Read(//c/Program Files/Google/Chrome/Application/**)",
+      "Read(//c/Program Files \\\\\\(x86\\\\\\)/Microsoft/Edge/Application/**)",
+      "Read(//c/Program Files/Microsoft/Edge/Application/**)",
+      "Bash(npm ls *)",
+      "Bash(\"C:/Program Files/Google/Chrome/Application/chrome.exe\" --headless=new --disable-gpu --window-size=390,844 --virtual-time-budget=6000 --screenshot=\"C:/Users/xuyin/AppData/Local/Temp/star-home.png\" \"https://1024RobotSH.github.io/StarReward/\")",
+      "Read(//c/Users/xuyin/AppData/Local/Temp/**)",
+      "Bash(\"C:/Program Files/Google/Chrome/Application/chrome.exe\" --headless=new --disable-gpu --virtual-time-budget=8000 --dump-dom \"https://1024RobotSH.github.io/StarReward/\")",
+      "Bash(grep -oE 'id=\"root\"[^>]*>.{0,300}')"
     ]
   }
 }
