@@ -25,10 +25,12 @@ async function writeLog(
   entityId: number | null,
   before: unknown,
   after: unknown,
+  /** 业务日期（补录操作传补录目标日期，PRD 9.3）；默认今天 */
+  logDate: string = todayKey(),
 ): Promise<void> {
   await db.operationLogs.add({
     childId,
-    date: todayKey(),
+    date: logDate,
     action,
     entityType,
     entityId,
@@ -191,7 +193,7 @@ export async function deleteTemplate(id: number): Promise<void> {
   await writeLog(before.childId, 'template_delete', 'TaskTemplate', id, before, null)
 }
 
-/** 添加当天临时任务（与固定任务相同奖励规则，PRD 5.1） */
+/** 添加临时任务（与固定任务相同奖励规则，PRD 5.1）；历史日期添加即为补录（PRD 9.3） */
 export async function addTempTask(
   childId: number,
   date: string,
@@ -205,6 +207,7 @@ export async function addTempTask(
     db.operationLogs,
     async () => {
       const record = await ensureDailyRecord(childId, date)
+      const isBackfilled = date < todayKey()
       const now = nowIso()
       const row = {
         childId,
@@ -221,11 +224,19 @@ export async function addTempTask(
         sourceTemplateId: null,
         createdAt: now,
         updatedAt: now,
-        isBackfilled: false,
+        isBackfilled,
       }
       const id = (await db.dailyTasks.add(row))!
       await recalculateDay(childId, date)
-      await writeLog(childId, 'temp_task_create', 'DailyTask', id, null, row)
+      await writeLog(
+        childId,
+        isBackfilled ? 'backfill_task_add' : 'temp_task_create',
+        'DailyTask',
+        id,
+        null,
+        row,
+        date,
+      )
       return id
     },
   )
@@ -262,8 +273,23 @@ export async function setDayStatus(childId: number, date: string, status: DaySta
     await writeLog(childId, 'day_status_change', 'DailyRecord', record.id!, record, {
       ...record,
       dayStatus: status,
-    })
+    }, date)
   })
+}
+
+/**
+ * 删除任务（UI 仅允许删除临时任务；PRD 21.1.10 删除需确认）。
+ * 删除已完成的临时任务可能影响获星，由 syncDailyStar 处理反冲。
+ */
+export async function deleteTask(taskId: number): Promise<DailyStarSyncResult | null> {
+  const task = await db.dailyTasks.get(taskId)
+  if (!task) return null
+  await db.transaction('rw', db.dailyTasks, db.dailySummaries, db.operationLogs, async () => {
+    await db.dailyTasks.delete(taskId)
+    await recalculateDay(task.childId, task.date)
+    await writeLog(task.childId, 'task_delete', 'DailyTask', taskId, task, null, task.date)
+  })
+  return syncDailyStar(task.childId, task.date)
 }
 
 export async function getTasksForDate(childId: number, date: string): Promise<DailyTaskRow[]> {

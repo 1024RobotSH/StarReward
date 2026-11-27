@@ -7,6 +7,7 @@ import { StarAdjustSheet } from '../../components/star/StarAdjustSheet'
 import { db } from '../../database/db'
 import { updateChildProfile } from '../../services/taskService'
 import { CHILD_AVATARS } from '../../utils/constants'
+import { OperationLogsView } from './OperationLogsView'
 import { TemplateManager } from './TemplateManager'
 
 /**
@@ -24,7 +25,7 @@ type MenuItem = {
   emoji: string
   label: string
   description: string
-  action?: 'templates' | 'gift' | 'starAdjust'
+  action?: 'templates' | 'gift' | 'starAdjust' | 'logs'
 }
 
 const MENU_ITEMS: MenuItem[] = [
@@ -34,13 +35,14 @@ const MENU_ITEMS: MenuItem[] = [
   { emoji: '🌟', label: '每日奖励规则', description: '完成 2 项及以上额外 +5 分钟；当日总奖励严格大于 10 分钟获 1 颗星（PRD 第六章）。' },
   { emoji: '🎁', label: '礼物目标设置', description: '设置礼物名称、图标与目标星星数；新目标自动停用旧目标（R12）。', action: 'gift' },
   { emoji: '⭐', label: '星星人工调整', description: '补偿或修正星星，每次调整必须填写原因并写入流水（PRD 7.5）。', action: 'starAdjust' },
+  { emoji: '📜', label: '操作日志', description: '查看模板、补录、状态、星星调整等操作记录及修改前后数据。', action: 'logs' },
   { emoji: '🔒', label: '家长 PIN', description: '保护家长设置与兑换操作，PIN 加盐哈希保存。将在 Phase 5 实现。' },
   { emoji: '💾', label: '数据备份与恢复', description: 'JSON 完整备份/恢复（整体替换，恢复前自动备份）。将在 Phase 5 实现。' },
   { emoji: '📄', label: 'CSV 数据导出', description: '导出任务明细、奖励汇总、星星流水与兑换历史（UTF-8 带 BOM）。将在 Phase 5 实现。' },
 ]
 
 export function Settings({ onBack, onResetOnboarding }: Props) {
-  const [view, setView] = useState<'menu' | 'templates'>('menu')
+  const [view, setView] = useState<'menu' | 'templates' | 'logs'>('menu')
   const [activeItem, setActiveItem] = useState<MenuItem | null>(null)
   const [resetSheetOpen, setResetSheetOpen] = useState(false)
   const [profileSheetOpen, setProfileSheetOpen] = useState(false)
@@ -75,9 +77,17 @@ export function Settings({ onBack, onResetOnboarding }: Props) {
     return <TemplateManager onBack={() => setView('menu')} />
   }
 
+  if (view === 'logs') {
+    return <OperationLogsView onBack={() => setView('menu')} />
+  }
+
   const handleMenuClick = (item: MenuItem) => {
     if (item.action === 'templates') {
       setView('templates')
+      return
+    }
+    if (item.action === 'logs') {
+      setView('logs')
       return
     }
     if (item.action === 'gift') {

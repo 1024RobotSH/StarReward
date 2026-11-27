@@ -1,21 +1,29 @@
+import { useLiveQuery } from 'dexie-react-hooks'
 import { useState } from 'react'
+import { db } from '../../database/db'
+import { getMonthOverview } from '../../services/statisticsService'
 import { DAY_STATUS_META, WEEKDAY_LABELS } from '../../utils/constants'
 import { buildMonthGrid, formatMonthTitle, monthKeyOf, shiftMonth } from '../../utils/calendar'
 import { todayKey } from '../../utils/dateKey'
-import { getMockDay } from '../../mocks/mockData'
 import { DayDetailSheet } from './DayDetailSheet'
 
 /**
- * 日历页：月历视图（PRD 9.1）。
- * 周起始为周一（决议 R2），未来日期不显示数据。
+ * 日历页：月历视图（PRD 9.1），真实数据。
+ * 周起始为周一（R2）；任意历史日期可点击进入详情补录（PRD 9.3）。
  */
 export function Calendar() {
   const today = todayKey()
   const [monthKey, setMonthKey] = useState(monthKeyOf(today))
   const [selectedDate, setSelectedDate] = useState<string | null>(null)
+  const child = useLiveQuery(() => db.childProfiles.toCollection().first(), [])
+  const overview = useLiveQuery(
+    () => (child ? getMonthOverview(child.id!, monthKey) : undefined),
+    [child?.id, monthKey],
+  )
 
   const grid = buildMonthGrid(monthKey)
   const isCurrentMonth = monthKey === monthKeyOf(today)
+  const byDate = new Map((overview ?? []).map((item) => [item.dateKey, item]))
 
   return (
     <div className="px-5 pt-8 pb-32">
@@ -52,7 +60,7 @@ export function Calendar() {
           const isToday = cell.dateKey === today
           const isFuture = cell.dateKey > today
           const clickable = cell.inCurrentMonth && !isFuture
-          const day = clickable ? getMockDay(cell.dateKey) : null
+          const day = byDate.get(cell.dateKey)
           const inner = (
             <>
               <span
@@ -64,13 +72,15 @@ export function Calendar() {
               </span>
               <span className="text-[11px] leading-none">
                 {day
-                  ? `${day.status !== 'normal' ? DAY_STATUS_META[day.status].emoji : ''}${day.result.starEarned === 1 ? '⭐' : ''}`
-                  : ' '}
+                  ? `${day.status !== 'normal' ? DAY_STATUS_META[day.status].emoji : ''}${day.starEarned === 1 ? '⭐' : ''}`
+                  : ' '}
               </span>
               <span className="text-[10px] leading-none text-cocoa/50">
-                {day && day.tasks.length > 0
-                  ? `${day.result.completedCount}/${day.tasks.length}·${day.result.totalMinutes}分`
-                  : ''}
+                {day
+                  ? `${day.completedCount}/${day.plannedCount}·${day.totalMinutes}分`
+                  : isFuture
+                    ? ''
+                    : '补录'}
               </span>
             </>
           )
@@ -103,9 +113,17 @@ export function Calendar() {
         <span>✈️ 外出</span>
         <span>📌 特殊</span>
         <span>⭐ 获星</span>
+        <span>✍️ 补录</span>
+      </p>
+      <p className="mt-2 text-xs text-cocoa/50">
+        点击任意历史日期可查看详情并补录任务（PRD 9.3）
       </p>
 
-      <DayDetailSheet dateKey={selectedDate} onClose={() => setSelectedDate(null)} />
+      <DayDetailSheet
+        childId={child?.id}
+        dateKey={selectedDate}
+        onClose={() => setSelectedDate(null)}
+      />
     </div>
   )
 }

@@ -4,6 +4,7 @@ import { Card } from '../../components/common/Card'
 import { Sheet } from '../../components/common/Sheet'
 import { db } from '../../database/db'
 import type { DailyTaskRow } from '../../database/schema'
+import { getDailyComment, setParentComment } from '../../services/commentService'
 import { summarizeTasks } from '../../services/rewardService'
 import {
   confirmDailyStarRevocation,
@@ -19,7 +20,6 @@ import {
   setTaskCompleted,
 } from '../../services/taskService'
 import type { DayStatus } from '../../types'
-import { generateAutoComment } from '../../utils/autoComment'
 import { DAY_STATUS_META } from '../../utils/constants'
 import { formatDateKey, todayKey } from '../../utils/dateKey'
 
@@ -49,6 +49,10 @@ export function Home({ onOpenSettings }: Props) {
     () => (child ? getStarBalance(child.id!) : undefined),
     [child?.id],
   )
+  const commentRow = useLiveQuery(
+    () => (child ? getDailyComment(child.id!, today) : undefined),
+    [child?.id, today],
+  )
 
   const [celebrate, setCelebrate] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -56,14 +60,14 @@ export function Home({ onOpenSettings }: Props) {
   const [undoImpact, setUndoImpact] = useState<UndoImpact | null>(null)
   const [tempSheetOpen, setTempSheetOpen] = useState(false)
   const [statusSheetOpen, setStatusSheetOpen] = useState(false)
+  const [commentSheetOpen, setCommentSheetOpen] = useState(false)
   const [tempName, setTempName] = useState('')
   const [tempExtra, setTempExtra] = useState(0)
+  const [commentText, setCommentText] = useState('')
 
   const status = record?.dayStatus ?? 'normal'
   const result = tasks ? summarizeTasks(tasks) : null
-  const comment = result
-    ? generateAutoComment(result.completedCount, tasks!.length, status)
-    : ''
+  const displayComment = commentRow?.parentComment || commentRow?.autoComment || ''
   const statusMeta = DAY_STATUS_META[status]
   const loading = !child || !tasks || !record || !result
 
@@ -122,6 +126,22 @@ export function Home({ onOpenSettings }: Props) {
     try {
       await setDayStatus(child.id!, today, nextStatus)
       setStatusSheetOpen(false)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const openCommentEdit = () => {
+    setCommentText(commentRow?.parentComment ?? '')
+    setCommentSheetOpen(true)
+  }
+
+  const saveComment = async () => {
+    if (!child || busy) return
+    setBusy(true)
+    try {
+      await setParentComment(child.id!, today, commentText.trim())
+      setCommentSheetOpen(false)
     } finally {
       setBusy(false)
     }
@@ -245,12 +265,20 @@ export function Home({ onOpenSettings }: Props) {
           </Card>
         </section>
 
-        {/* 成长鼓励区域（自动点评） */}
+        {/* 成长鼓励区域（自动点评 + 家长编辑，PRD 第十一章） */}
         <section className="mt-5">
           <Card>
-            <h2 className="mb-2 text-base font-bold">成长鼓励</h2>
-            <p>{comment}</p>
-            <p className="mt-2 text-xs text-cocoa/50">家长可编辑点评（Phase 4 开放）</p>
+            <div className="mb-2 flex items-center justify-between">
+              <h2 className="text-base font-bold">成长鼓励</h2>
+              <button
+                type="button"
+                onClick={openCommentEdit}
+                className="rounded-full bg-white px-3 py-1 text-xs shadow-sm"
+              >
+                编辑点评
+              </button>
+            </div>
+            <p>{displayComment}</p>
           </Card>
         </section>
       </main>
@@ -324,6 +352,25 @@ export function Home({ onOpenSettings }: Props) {
           className="mt-4 w-full rounded-2xl bg-sun py-3 font-bold text-cocoa shadow disabled:opacity-60"
         >
           添加任务
+        </button>
+      </Sheet>
+
+      {/* 编辑家长点评 */}
+      <Sheet open={commentSheetOpen} title="编辑家长点评" onClose={() => setCommentSheetOpen(false)}>
+        <textarea
+          value={commentText}
+          onChange={(e) => setCommentText(e.target.value)}
+          rows={4}
+          placeholder="写给孩子的话…"
+          className="w-full rounded-2xl bg-white px-4 py-3 text-cocoa shadow-sm outline-none placeholder:text-cocoa/40"
+        />
+        <button
+          type="button"
+          onClick={() => void saveComment()}
+          disabled={busy}
+          className="mt-4 w-full rounded-2xl bg-sun py-3 font-bold text-cocoa shadow disabled:opacity-60"
+        >
+          保存点评
         </button>
       </Sheet>
 

@@ -14,23 +14,23 @@ import {
 } from 'recharts'
 import { Card } from '../../components/common/Card'
 import { db } from '../../database/db'
-import {
-  aggregateDays,
-  currentMonthKey,
-  getMockDay,
-  getMockMonth,
-  getMockWeek,
-  getMockYearTrends,
-  type PeriodStats,
-} from '../../mocks/mockData'
+import { computePeriodStats } from '../../engines/statisticsEngine'
+import { getDailyComment } from '../../services/commentService'
 import { getSpentInMonth, getStarBalance } from '../../services/starService'
+import {
+  getMonthBackfillCount,
+  getMonthCategoryStats,
+  getPeriodInputs,
+  getYearTrend,
+} from '../../services/statisticsService'
 import { DAY_STATUS_META, WEEKDAY_LABELS } from '../../utils/constants'
+import { monthKeyOf } from '../../utils/calendar'
 import { todayKey } from '../../utils/dateKey'
 
 /**
- * 成长页：日/周/月统计与年度趋势（PRD 第十章）。
- * Phase 1 使用确定性演示数据；图表遵循单一坐标轴原则，
- * 获星用柱状图、完成率用折线图，分别展示。
+ * 成长页：日/周/月统计与年度趋势（PRD 第十章），全部真实数据。
+ * 统计口径：R4（特殊日与无任务日不计入完成率分母）。
+ * 图表遵循单一坐标轴原则：获星用柱状图、完成率用折线图，分别展示。
  */
 
 /** 图表角色色（品牌色适配，浅色表面；文字始终使用可可棕墨色） */
@@ -49,49 +49,62 @@ type Period = 'day' | 'week' | 'month'
 const PERIOD_LABELS: Record<Period, string> = { day: '日', week: '周', month: '月' }
 
 export function Growth() {
+  const today = useMemo(() => todayKey(), [])
   const [period, setPeriod] = useState<Period>('week')
   const [showTable, setShowTable] = useState(false)
 
-  const stats: PeriodStats = useMemo(() => {
-    if (period === 'day') return aggregateDays([getMockDay(todayKey())])
-    if (period === 'week') return aggregateDays(getMockWeek(todayKey()))
-    return aggregateDays(getMockMonth(currentMonthKey()))
-  }, [period])
-
-  const backfillCount = useMemo(
-    () =>
-      period === 'month'
-        ? getMockMonth(currentMonthKey()).filter((d) => d.isBackfilled).length
-        : 0,
-    [period],
-  )
-
-  const weekDays = useMemo(
-    () => (period === 'week' ? getMockWeek(todayKey()) : []),
-    [period],
-  )
-  const dayMock = period === 'day' ? getMockDay(todayKey()) : null
-
-  // 星星账户为真实数据（Phase 3），本月兑换与余额从流水推导
   const child = useLiveQuery(() => db.childProfiles.toCollection().first(), [])
+  const periodInputs = useLiveQuery(
+    () => (child ? getPeriodInputs(child.id!, today, period) : undefined),
+    [child?.id, period, today],
+  )
+  const comment = useLiveQuery(
+    () => (child ? getDailyComment(child.id!, today) : undefined),
+    [child?.id, today],
+  )
+  const backfillCount = useLiveQuery(
+    () => (child && period === 'month' ? getMonthBackfillCount(child.id!, monthKeyOf(today)) : undefined),
+    [child?.id, period, today],
+  )
+  const categoryStats = useLiveQuery(
+    () =>
+      child && period === 'month'
+        ? getMonthCategoryStats(child.id!, monthKeyOf(today))
+        : undefined,
+    [child?.id, period, today],
+  )
   const spentInMonth = useLiveQuery(
-    () => (child ? getSpentInMonth(child.id!, currentMonthKey()) : undefined),
-    [child?.id],
+    () => (child && period === 'month' ? getSpentInMonth(child.id!, monthKeyOf(today)) : undefined),
+    [child?.id, period, today],
   )
   const starBalance = useLiveQuery(
     () => (child ? getStarBalance(child.id!) : undefined),
     [child?.id],
   )
-  const yearTrends = getMockYearTrends()
-  const maxStars = Math.max(...yearTrends.map((p) => p.stars))
-  const maxStarsUnique = yearTrends.filter((p) => p.stars === maxStars).length === 1
-  const lastIndex = yearTrends.length - 1
+  const yearTrend = useLiveQuery(
+    () => (child ? getYearTrend(child.id!, today.slice(0, 4)) : undefined),
+    [child?.id, today],
+  )
+
+  const stats = periodInputs ? computePeriodStats(periodInputs) : undefined
+  const weekInputs = period === 'week' ? (periodInputs ?? []) : []
+
+  const chartData = (yearTrend ?? []).map((point) => ({
+    label: point.label,
+    stars: point.stars,
+    completionRate: point.rate,
+    redemptions: point.redemptions,
+  }))
+  const maxStars =
+    chartData.length > 0 ? Math.max(...chartData.map((point) => point.stars)) : 0
+  const maxStarsUnique = chartData.filter((point) => point.stars === maxStars).length === 1
+  const lastIndex = chartData.length - 1
 
   const tiles = [
-    { label: '完成率', value: `${stats.rate}%` },
-    { label: '获得星星', value: `${stats.stars}颗` },
-    { label: '奖励分钟', value: `${stats.totalMinutes}分` },
-    { label: '正常学习日', value: `${stats.normalDays}天` },
+    { label: '完成率', value: `${stats?.rate ?? 0}%` },
+    { label: '获得星星', value: `${stats?.stars ?? 0}颗` },
+    { label: '奖励分钟', value: `${stats?.totalMinutes ?? 0}分` },
+    { label: '正常学习日', value: `${stats?.normalDays ?? 0}天` },
   ]
 
   const renderLastDot = (props: { cx?: number; cy?: number; index?: number; payload?: { completionRate?: number } }) => {
@@ -141,22 +154,23 @@ export function Growth() {
       {/* 周期明细 */}
       <Card className="mt-4">
         <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
-          <span>计划任务：{stats.plannedCount}</span>
-          <span>完成任务：{stats.completedCount}</span>
-          <span>特殊状态日：{stats.specialDays}天</span>
-          <span>连续正常学习日：{stats.streak}天</span>
+          <span>计划任务：{stats?.plannedCount ?? 0}</span>
+          <span>完成任务：{stats?.completedCount ?? 0}</span>
+          <span>特殊状态日：{stats?.specialDays ?? 0}天</span>
+          <span>连续正常学习日：{stats?.streak ?? 0}天</span>
         </div>
         {period === 'month' && (
           <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm">
             <span>本月兑换：{spentInMonth ?? '…'}颗</span>
             <span>当前余额：{starBalance ?? '…'}颗</span>
-            <span>历史补录：{backfillCount}次</span>
+            <span>历史补录：{backfillCount ?? '…'}次</span>
           </div>
         )}
-        {period === 'day' && dayMock && (
+        {period === 'day' && comment && (
           <p className="mt-2 text-sm">
-            {DAY_STATUS_META[dayMock.status].emoji} {DAY_STATUS_META[dayMock.status].label} ·{' '}
-            {dayMock.comment}
+            {DAY_STATUS_META[periodInputs?.[0]?.status ?? 'normal'].emoji}{' '}
+            {DAY_STATUS_META[periodInputs?.[0]?.status ?? 'normal'].label} ·{' '}
+            {comment.parentComment || comment.autoComment}
           </p>
         )}
       </Card>
@@ -166,10 +180,10 @@ export function Growth() {
         <Card className="mt-4">
           <p className="mb-2 text-sm font-bold">每日完成趋势（本周）</p>
           <div className="flex h-16 items-end gap-1.5">
-            {weekDays.map((day, index) => {
-              const ratio = day.tasks.length > 0 ? day.result.completedCount / day.tasks.length : 0
+            {weekInputs.map((day, index) => {
+              const ratio = day.plannedCount > 0 ? day.completedCount / day.plannedCount : 0
               return (
-                <div key={day.dateKey} className="flex flex-1 flex-col items-center justify-end gap-1">
+                <div key={day.date} className="flex flex-1 flex-col items-center justify-end gap-1">
                   <div
                     className={`w-full rounded-t-md ${ratio > 0 ? 'bg-sun/70' : 'bg-cocoa/15'}`}
                     style={{ height: ratio > 0 ? `${Math.max(10, Math.round(ratio * 44))}px` : '4px' }}
@@ -182,11 +196,26 @@ export function Growth() {
         </Card>
       )}
 
+      {/* 月度任务分类统计 */}
+      {period === 'month' && categoryStats && categoryStats.length > 0 && (
+        <Card className="mt-4">
+          <p className="mb-2 text-sm font-bold">任务分类统计（本月）</p>
+          {categoryStats.map((item) => (
+            <div key={item.category} className="flex items-center gap-3 border-t border-cocoa/10 py-2 text-sm first:border-t-0 first:pt-0">
+              <span className="flex-1">{item.category}</span>
+              <span className="text-cocoa/60">
+                {item.completed}/{item.planned}
+              </span>
+            </div>
+          ))}
+        </Card>
+      )}
+
       {/* 年度趋势 */}
       <Card className="mt-4">
-        <p className="mb-1 text-sm font-bold">2026 年每月获得星星</p>
+        <p className="mb-1 text-sm font-bold">{today.slice(0, 4)} 年每月获得星星</p>
         <ResponsiveContainer width="100%" height={170}>
-          <BarChart data={yearTrends} margin={{ top: 16, right: 8, left: -14, bottom: 0 }} barCategoryGap="26%">
+          <BarChart data={chartData} margin={{ top: 16, right: 8, left: -14, bottom: 0 }} barCategoryGap="26%">
             <CartesianGrid vertical={false} stroke={CHART.grid} strokeWidth={1} />
             <XAxis
               dataKey="label"
@@ -226,9 +255,9 @@ export function Growth() {
           </BarChart>
         </ResponsiveContainer>
 
-        <p className="mt-2 mb-1 text-sm font-bold">2026 年每月任务完成率</p>
+        <p className="mt-2 mb-1 text-sm font-bold">{today.slice(0, 4)} 年每月任务完成率</p>
         <ResponsiveContainer width="100%" height={170}>
-          <LineChart data={yearTrends} margin={{ top: 16, right: 16, left: -14, bottom: 0 }}>
+          <LineChart data={chartData} margin={{ top: 16, right: 16, left: -14, bottom: 0 }}>
             <CartesianGrid vertical={false} stroke={CHART.grid} strokeWidth={1} />
             <XAxis
               dataKey="label"
@@ -290,14 +319,16 @@ export function Growth() {
                 <th className="py-1 text-left font-normal">月份</th>
                 <th className="py-1 text-right font-normal">获星（颗）</th>
                 <th className="py-1 text-right font-normal">完成率</th>
+                <th className="py-1 text-right font-normal">兑换（次）</th>
               </tr>
             </thead>
             <tbody>
-              {yearTrends.map((point) => (
-                <tr key={point.monthKey} className="border-t border-cocoa/10">
+              {chartData.map((point) => (
+                <tr key={point.label} className="border-t border-cocoa/10">
                   <td className="py-1">{point.label}</td>
                   <td className="py-1 text-right tabular-nums">{point.stars}</td>
                   <td className="py-1 text-right tabular-nums">{point.completionRate}%</td>
+                  <td className="py-1 text-right tabular-nums">{point.redemptions}</td>
                 </tr>
               ))}
             </tbody>
