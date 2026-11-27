@@ -1,0 +1,316 @@
+import { db } from '../database/db'
+import type { ChildProfileRow, DailyRecordRow, DailyTaskRow, TaskTemplateRow } from '../database/schema'
+import { REWARD_RULES } from '../engines/rewardEngine'
+import type { DayStatus } from '../types'
+import { dateKeysBetween, mondayIndexOf } from '../utils/calendar'
+import { addDays, todayKey } from '../utils/dateKey'
+import { recalculateDay } from './rewardService'
+
+/**
+ * 任务服务（Phase 2）：模板管理、固定任务生成、临时任务、完成/撤销、每日状态。
+ * 生成规则见补充决议 R3；奖励快照见 PRD 5.4。
+ */
+
+const nowIso = () => new Date().toISOString()
+
+function toJson(value: unknown): string {
+  return JSON.stringify(value ?? null)
+}
+
+async function writeLog(
+  childId: number,
+  action: string,
+  entityType: string,
+  entityId: number | null,
+  before: unknown,
+  after: unknown,
+): Promise<void> {
+  await db.operationLogs.add({
+    childId,
+    date: todayKey(),
+    action,
+    entityType,
+    entityId,
+    before: toJson(before),
+    after: toJson(after),
+    createdAt: nowIso(),
+  })
+}
+
+/** 获取当前孩子档案（V1.0 单孩子） */
+export async function getChild(): Promise<ChildProfileRow | undefined> {
+  return db.childProfiles.toCollection().first()
+}
+
+/** 获取或创建孩子档案（事务内防并发重复创建） */
+export async function getOrCreateChildProfile(name: string, avatar: string): Promise<ChildProfileRow> {
+  const existing = await db.childProfiles.toCollection().first()
+  if (existing) return existing
+  return db.transaction('rw', db.childProfiles, async () => {
+    const again = await db.childProfiles.toCollection().first()
+    if (again) return again
+    const now = nowIso()
+    const id = await db.childProfiles.add({
+      name,
+      avatar,
+      generatedThrough: addDays(todayKey(), -1),
+      createdAt: now,
+      updatedAt: now,
+    })
+    return (await db.childProfiles.get(id))!
+  })
+}
+
+export async function updateChildProfile(
+  id: number,
+  patch: { name?: string; avatar?: string },
+): Promise<void> {
+  const before = await db.childProfiles.get(id)
+  if (!before) return
+  await db.childProfiles.update(id, { ...patch, updatedAt: nowIso() })
+  await writeLog(id, 'child_update', 'ChildProfile', id, before, { ...before, ...patch })
+}
+
+/** 获取或创建某天的每日记录（默认正常学习日） */
+async function ensureDailyRecord(childId: number, date: string): Promise<DailyRecordRow> {
+  const existing = await db.dailyRecords.where('[childId+date]').equals([childId, date]).first()
+  if (existing) return existing
+  const now = nowIso()
+  const id = await db.dailyRecords.add({
+    childId,
+    date,
+    dayStatus: 'normal',
+    note: '',
+    createdAt: now,
+    updatedAt: now,
+    isBackfilled: false,
+  })
+  return (await db.dailyRecords.get(id))!
+}
+
+/**
+ * 补生成任务至 throughDate（R3）：
+ * - 生成范围：generatedThrough 之后（含）至 throughDate。
+ * - 与每日状态无关，特殊状态日同样生成任务。
+ * - 幂等：唯一索引 [childId+date+sourceTemplateId] + generatedThrough 水位。
+ * - 模板创建前的日期不生成（避免"穿越生成"）。
+ */
+export async function ensureTasksThrough(childId: number, throughDate: string): Promise<void> {
+  const child = await db.childProfiles.get(childId)
+  if (!child) return
+  const start = addDays(child.generatedThrough, 1)
+  if (start > throughDate) return
+  const templates = await db.taskTemplates.where('childId').equals(childId).toArray()
+  const dates = dateKeysBetween(start, throughDate)
+  await db.transaction(
+    'rw',
+    db.childProfiles,
+    db.dailyRecords,
+    db.dailyTasks,
+    db.dailySummaries,
+    async () => {
+      for (const date of dates) {
+        const record = await ensureDailyRecord(childId, date)
+        for (const template of templates) {
+          if (!template.enabled) continue
+          if (template.id === undefined) continue
+          if (!template.weekdays.includes(mondayIndexOf(date))) continue
+          if (template.createdAt.slice(0, 10) > date) continue
+          const existing = await db.dailyTasks
+            .where('[childId+date+sourceTemplateId]')
+            .equals([childId, date, template.id])
+            .first()
+          if (existing) continue
+          const now = nowIso()
+          await db.dailyTasks.add({
+            childId,
+            dailyRecordId: record.id!,
+            date,
+            name: template.name,
+            category: template.category,
+            emoji: template.emoji,
+            baseRewardSnapshot: template.baseReward,
+            extraRewardSnapshot: template.extraReward,
+            completed: false,
+            completedAt: null,
+            source: 'fixed',
+            sourceTemplateId: template.id,
+            createdAt: now,
+            updatedAt: now,
+            isBackfilled: false,
+          })
+        }
+        await recalculateDay(childId, date)
+      }
+      await db.childProfiles.update(childId, { generatedThrough: throughDate })
+    },
+  )
+}
+
+export type TemplateInput = {
+  name: string
+  category: string
+  emoji: string
+  extraReward: number
+  weekdays: number[]
+  enabled: boolean
+}
+
+export async function listTemplates(childId: number): Promise<TaskTemplateRow[]> {
+  return db.taskTemplates.where('childId').equals(childId).toArray()
+}
+
+export async function createTemplate(childId: number, input: TemplateInput): Promise<number> {
+  const now = nowIso()
+  const row = {
+    childId,
+    ...input,
+    baseReward: REWARD_RULES.baseRewardMinutes,
+    createdAt: now,
+    updatedAt: now,
+  }
+  const id = (await db.taskTemplates.add(row))!
+  await writeLog(childId, 'template_create', 'TaskTemplate', id, null, row)
+  return id
+}
+
+export async function updateTemplate(id: number, patch: Partial<TemplateInput>): Promise<void> {
+  const before = await db.taskTemplates.get(id)
+  if (!before) return
+  const after = { ...before, ...patch, updatedAt: nowIso() }
+  await db.taskTemplates.update(id, after)
+  await writeLog(before.childId, 'template_update', 'TaskTemplate', id, before, after)
+}
+
+/** 删除模板不影响已生成的历史任务（快照，PRD 5.4） */
+export async function deleteTemplate(id: number): Promise<void> {
+  const before = await db.taskTemplates.get(id)
+  if (!before) return
+  await db.taskTemplates.delete(id)
+  await writeLog(before.childId, 'template_delete', 'TaskTemplate', id, before, null)
+}
+
+/** 添加当天临时任务（与固定任务相同奖励规则，PRD 5.1） */
+export async function addTempTask(
+  childId: number,
+  date: string,
+  input: { name: string; emoji?: string; extraReward: number },
+): Promise<number> {
+  return db.transaction(
+    'rw',
+    db.dailyRecords,
+    db.dailyTasks,
+    db.dailySummaries,
+    db.operationLogs,
+    async () => {
+      const record = await ensureDailyRecord(childId, date)
+      const now = nowIso()
+      const row = {
+        childId,
+        dailyRecordId: record.id!,
+        date,
+        name: input.name,
+        category: '临时',
+        emoji: input.emoji ?? '✨',
+        baseRewardSnapshot: REWARD_RULES.baseRewardMinutes,
+        extraRewardSnapshot: input.extraReward,
+        completed: false,
+        completedAt: null,
+        source: 'temp' as const,
+        sourceTemplateId: null,
+        createdAt: now,
+        updatedAt: now,
+        isBackfilled: false,
+      }
+      const id = (await db.dailyTasks.add(row))!
+      await recalculateDay(childId, date)
+      await writeLog(childId, 'temp_task_create', 'DailyTask', id, null, row)
+      return id
+    },
+  )
+}
+
+/** 完成/撤销任务并重算当天汇总 */
+export async function setTaskCompleted(taskId: number, completed: boolean): Promise<void> {
+  const task = await db.dailyTasks.get(taskId)
+  if (!task) return
+  await db.transaction('rw', db.dailyTasks, db.dailySummaries, async () => {
+    await db.dailyTasks.update(taskId, {
+      completed,
+      completedAt: completed ? nowIso() : null,
+      updatedAt: nowIso(),
+    })
+    await recalculateDay(task.childId, task.date)
+  })
+}
+
+/** 修改每日状态（R3/R11：仅影响统计口径，不删除任务、不撤销奖励） */
+export async function setDayStatus(childId: number, date: string, status: DayStatus): Promise<void> {
+  await db.transaction('rw', db.dailyRecords, db.operationLogs, async () => {
+    const record = await ensureDailyRecord(childId, date)
+    if (record.dayStatus === status) return
+    await db.dailyRecords.update(record.id!, { dayStatus: status, updatedAt: nowIso() })
+    await writeLog(childId, 'day_status_change', 'DailyRecord', record.id!, record, {
+      ...record,
+      dayStatus: status,
+    })
+  })
+}
+
+export async function getTasksForDate(childId: number, date: string): Promise<DailyTaskRow[]> {
+  return db.dailyTasks.where('[childId+date]').equals([childId, date]).sortBy('id')
+}
+
+export async function getRecordForDate(
+  childId: number,
+  date: string,
+): Promise<DailyRecordRow | undefined> {
+  return db.dailyRecords.where('[childId+date]').equals([childId, date]).first()
+}
+
+/** 首次引导落库（R8）：创建/更新孩子档案，创建缺失的示例模板 */
+export async function seedOnboarding(
+  childInput: { name: string; avatar: string },
+  templates: { emoji: string; name: string }[],
+): Promise<number> {
+  return db.transaction('rw', db.childProfiles, db.taskTemplates, db.operationLogs, async () => {
+    const existing = await db.childProfiles.toCollection().first()
+    const now = nowIso()
+    let childId: number
+    if (existing) {
+      childId = existing.id!
+      if (existing.name !== childInput.name || existing.avatar !== childInput.avatar) {
+        await db.childProfiles.update(childId, { ...childInput, updatedAt: now })
+      }
+    } else {
+      childId = (await db.childProfiles.add({
+        ...childInput,
+        generatedThrough: addDays(todayKey(), -1),
+        createdAt: now,
+        updatedAt: now,
+      }))!
+    }
+    for (const template of templates) {
+      const exists = await db.taskTemplates
+        .where('childId')
+        .equals(childId)
+        .and((t) => t.name === template.name)
+        .first()
+      if (exists) continue
+      const id = (await db.taskTemplates.add({
+        childId,
+        name: template.name,
+        category: '习惯',
+        emoji: template.emoji,
+        baseReward: REWARD_RULES.baseRewardMinutes,
+        extraReward: 0,
+        weekdays: [0, 1, 2, 3, 4, 5, 6],
+        enabled: true,
+        createdAt: now,
+        updatedAt: now,
+      }))!
+      await writeLog(childId, 'template_create', 'TaskTemplate', id, null, template)
+    }
+    return childId
+  })
+}

@@ -1,67 +1,117 @@
-import { useState } from 'react'
+import { useLiveQuery } from 'dexie-react-hooks'
+import { useMemo, useState } from 'react'
 import { Card } from '../../components/common/Card'
 import { Sheet } from '../../components/common/Sheet'
-import { calculateDailyReward } from '../../engines/rewardEngine'
+import { db } from '../../database/db'
+import type { DailyTaskRow } from '../../database/schema'
 import { MOCK_STAR_SUMMARY } from '../../mocks/mockData'
-import type { ChildProfile, DayStatus, MockTaskItem } from '../../types'
+import { summarizeTasks } from '../../services/rewardService'
+import {
+  addTempTask,
+  getRecordForDate,
+  getTasksForDate,
+  setDayStatus,
+  setTaskCompleted,
+} from '../../services/taskService'
+import type { DayStatus } from '../../types'
 import { generateAutoComment } from '../../utils/autoComment'
 import { DAY_STATUS_META } from '../../utils/constants'
 import { formatDateKey, todayKey } from '../../utils/dateKey'
 
 /**
- * 首页：今日任务与奖励（PRD 4.2）。
- * Phase 1 演示：任务与状态保存在组件内存中，Phase 2 接入 IndexedDB。
+ * 首页：今日任务与奖励（PRD 4.2），数据来自 IndexedDB。
+ * 奖励由 rewardEngine 从任务当前状态推导，不随点击次数累计（PRD 6.4）。
  */
 
 type Props = {
-  profile: ChildProfile
   onOpenSettings: () => void
 }
 
-const INITIAL_TASKS: MockTaskItem[] = [
-  { emoji: '🛏️', name: '整理床铺', rewardMinutes: 2, completed: true, source: 'fixed' },
-  { emoji: '📚', name: '阅读绘本', rewardMinutes: 3, completed: false, source: 'fixed' },
-  { emoji: '🧸', name: '整理玩具', rewardMinutes: 2, completed: true, source: 'fixed' },
-]
+const TEMP_EXTRA_OPTIONS = [0, 1, 2]
 
-const TEMP_REWARD_OPTIONS = [2, 3, 4]
+export function Home({ onOpenSettings }: Props) {
+  const today = useMemo(() => todayKey(), [])
+  const child = useLiveQuery(() => db.childProfiles.toCollection().first(), [])
+  const tasks = useLiveQuery(
+    () => (child ? getTasksForDate(child.id!, today) : undefined),
+    [child?.id, today],
+  )
+  const record = useLiveQuery(
+    () => (child ? getRecordForDate(child.id!, today) : undefined),
+    [child?.id, today],
+  )
 
-export function Home({ profile, onOpenSettings }: Props) {
-  const [tasks, setTasks] = useState<MockTaskItem[]>(INITIAL_TASKS)
-  const [todayStatus, setTodayStatus] = useState<DayStatus>('normal')
   const [celebrate, setCelebrate] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [undoTask, setUndoTask] = useState<DailyTaskRow | null>(null)
   const [tempSheetOpen, setTempSheetOpen] = useState(false)
   const [statusSheetOpen, setStatusSheetOpen] = useState(false)
   const [tempName, setTempName] = useState('')
-  const [tempMinutes, setTempMinutes] = useState(2)
+  const [tempExtra, setTempExtra] = useState(0)
 
-  const result = calculateDailyReward(tasks)
-  const comment = generateAutoComment(result.completedCount, tasks.length, todayStatus)
+  const status = record?.dayStatus ?? 'normal'
+  const result = tasks ? summarizeTasks(tasks) : null
+  const comment = result
+    ? generateAutoComment(result.completedCount, tasks!.length, status)
+    : ''
   const balance =
     MOCK_STAR_SUMMARY.earnedTotal - MOCK_STAR_SUMMARY.spentTotal + MOCK_STAR_SUMMARY.manualAdjust
-  const statusMeta = DAY_STATUS_META[todayStatus]
+  const statusMeta = DAY_STATUS_META[status]
+  const loading = !child || !tasks || !record || !result
 
-  const handleToggle = (index: number) => {
-    const nextTasks = tasks.map((task, i) =>
-      i === index ? { ...task, completed: !task.completed } : task,
-    )
-    const nextResult = calculateDailyReward(nextTasks)
-    if (nextResult.starEarned === 1 && result.starEarned === 0) {
-      setCelebrate(true)
-      window.setTimeout(() => setCelebrate(false), 2200)
+  const handleToggle = async (task: DailyTaskRow) => {
+    if (busy || !tasks) return
+    if (!task.completed) {
+      const next = tasks.map((t) => (t.id === task.id ? { ...t, completed: true } : t))
+      const nextResult = summarizeTasks(next)
+      if (result && nextResult.starEarned === 1 && result.starEarned === 0) {
+        setCelebrate(true)
+        window.setTimeout(() => setCelebrate(false), 2200)
+      }
+      setBusy(true)
+      try {
+        await setTaskCompleted(task.id!, true)
+      } finally {
+        setBusy(false)
+      }
+    } else {
+      setUndoTask(task)
     }
-    setTasks(nextTasks)
   }
 
-  const addTempTask = () => {
+  const confirmUndo = async () => {
+    if (!undoTask) return
+    setBusy(true)
+    try {
+      await setTaskCompleted(undoTask.id!, false)
+      setUndoTask(null)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const handleAddTemp = async () => {
     const name = tempName.trim()
-    if (!name) return
-    setTasks((prev) => [
-      ...prev,
-      { emoji: '✨', name, rewardMinutes: tempMinutes, completed: false, source: 'temp' },
-    ])
-    setTempName('')
-    setTempSheetOpen(false)
+    if (!name || !child || busy) return
+    setBusy(true)
+    try {
+      await addTempTask(child.id!, today, { name, extraReward: tempExtra })
+      setTempName('')
+      setTempSheetOpen(false)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const handleStatusChange = async (nextStatus: DayStatus) => {
+    if (!child || busy) return
+    setBusy(true)
+    try {
+      await setDayStatus(child.id!, today, nextStatus)
+      setStatusSheetOpen(false)
+    } finally {
+      setBusy(false)
+    }
   }
 
   return (
@@ -81,9 +131,12 @@ export function Home({ profile, onOpenSettings }: Props) {
         </div>
         <div className="mt-3 inline-block rounded-full bg-white/70 px-4 py-1.5 text-base font-semibold shadow-sm">
           ⭐ 我的星星：{balance}颗
+          <span className="ml-2 rounded-full bg-softpink px-2 py-0.5 text-[10px] font-normal text-cocoa/60">
+            演示
+          </span>
         </div>
-        <p className="mt-3 text-lg">🌞 {profile.name}，今天也要加油呀！</p>
-        <p className="mt-1 text-sm text-cocoa/60">{formatDateKey(todayKey())}</p>
+        <p className="mt-3 text-lg">🌞 {child?.name ?? '小朋友'}，今天也要加油呀！</p>
+        <p className="mt-1 text-sm text-cocoa/60">{formatDateKey(today)}</p>
       </header>
 
       <main className="px-5">
@@ -109,54 +162,72 @@ export function Home({ profile, onOpenSettings }: Props) {
             </div>
           </div>
 
-          <div className="flex flex-col gap-3">
-            {tasks.map((task, index) => (
-              <button
-                key={`${task.source}-${task.name}-${index}`}
-                type="button"
-                onClick={() => handleToggle(index)}
-                aria-pressed={task.completed}
-                className={`flex items-center gap-3 rounded-3xl p-4 text-left shadow-sm transition-colors ${
-                  task.completed ? 'bg-softgreen/40' : 'bg-white/80'
-                }`}
-              >
-                <span className="text-3xl">{task.emoji}</span>
-                <span className="flex-1">
-                  <span className="block font-semibold">
-                    {task.name}
-                    {task.source === 'temp' && (
-                      <span className="ml-1 rounded-full bg-softpink px-2 py-0.5 text-[10px] font-normal">
-                        临时
+          {loading ? (
+            <Card>
+              <p className="text-sm text-cocoa/50">加载中…</p>
+            </Card>
+          ) : (
+            <>
+              <div className="flex flex-col gap-3">
+                {tasks!.map((task) => (
+                  <button
+                    key={task.id}
+                    type="button"
+                    onClick={() => void handleToggle(task)}
+                    disabled={busy}
+                    aria-pressed={task.completed}
+                    className={`flex items-center gap-3 rounded-3xl p-4 text-left shadow-sm transition-colors disabled:opacity-60 ${
+                      task.completed ? 'bg-softgreen/40' : 'bg-white/80'
+                    }`}
+                  >
+                    <span className="text-3xl">{task.emoji}</span>
+                    <span className="flex-1">
+                      <span className="block font-semibold">
+                        {task.name}
+                        {task.source === 'temp' && (
+                          <span className="ml-1 rounded-full bg-softpink px-2 py-0.5 text-[10px] font-normal">
+                            临时
+                          </span>
+                        )}
+                      </span>
+                      <span className="block text-sm text-cocoa/60">
+                        奖励 {task.baseRewardSnapshot + task.extraRewardSnapshot} 分钟
+                      </span>
+                    </span>
+                    {task.completed ? (
+                      <span className="rounded-full bg-softgreen px-4 py-2 text-sm font-bold text-green-700">
+                        ✓ 已完成
+                      </span>
+                    ) : (
+                      <span className="rounded-full bg-sun px-6 py-2 text-sm font-bold text-cocoa shadow">
+                        完成
                       </span>
                     )}
-                  </span>
-                  <span className="block text-sm text-cocoa/60">奖励 {task.rewardMinutes} 分钟</span>
-                </span>
-                {task.completed ? (
-                  <span className="rounded-full bg-softgreen px-4 py-2 text-sm font-bold text-green-700">
-                    ✓ 已完成
-                  </span>
-                ) : (
-                  <span className="rounded-full bg-sun px-6 py-2 text-sm font-bold text-cocoa shadow">
-                    完成
-                  </span>
+                  </button>
+                ))}
+                {tasks!.length === 0 && (
+                  <Card>
+                    <p className="text-sm text-cocoa/50">
+                      今天还没有任务。家长可以在 ⚙️ 设置中添加任务模板哦。
+                    </p>
+                  </Card>
                 )}
-              </button>
-            ))}
-          </div>
-          <p className="mt-2 text-xs text-cocoa/50">
-            演示：点击任务卡片完成/撤销（撤销在正式版需家长确认）
-          </p>
+              </div>
+              <p className="mt-2 text-xs text-cocoa/50">
+                点击任务卡片完成；撤销完成需要确认（正式版将要求家长 PIN）
+              </p>
+            </>
+          )}
         </section>
 
         {/* 今日奖励区域 */}
         <section className="mt-5">
           <Card className="bg-softblue">
             <h2 className="mb-2 text-base font-bold">今日奖励</h2>
-            <p>任务奖励：{result.taskMinutes}分钟</p>
-            <p>额外奖励：{result.bonusMinutes}分钟</p>
-            <p className="text-lg font-bold">今日总奖励：{result.totalMinutes}分钟</p>
-            {result.starEarned === 1 && (
+            <p>任务奖励：{result?.taskMinutes ?? 0}分钟</p>
+            <p>额外奖励：{result?.bonusMinutes ?? 0}分钟</p>
+            <p className="text-lg font-bold">今日总奖励：{result?.totalMinutes ?? 0}分钟</p>
+            {result && result.starEarned === 1 && (
               <p className={`mt-1 text-lg ${celebrate ? 'animate-pop' : ''}`}>
                 🌟 恭喜获得一颗星星！
               </p>
@@ -174,6 +245,29 @@ export function Home({ profile, onOpenSettings }: Props) {
         </section>
       </main>
 
+      {/* 撤销完成确认 */}
+      <Sheet open={undoTask !== null} title="撤销完成" onClose={() => setUndoTask(null)}>
+        <p className="text-sm">
+          确定撤销「{undoTask?.name}」的完成状态吗？撤销后今日奖励会重新计算。
+        </p>
+        <div className="mt-4 flex gap-3">
+          <button
+            type="button"
+            onClick={() => setUndoTask(null)}
+            className="flex-1 rounded-2xl bg-white py-3 font-bold text-cocoa/60 shadow-sm"
+          >
+            取消
+          </button>
+          <button
+            type="button"
+            onClick={() => void confirmUndo()}
+            className="flex-1 rounded-2xl bg-sun py-3 font-bold text-cocoa shadow"
+          >
+            撤销
+          </button>
+        </div>
+      </Sheet>
+
       {/* 临时任务面板 */}
       <Sheet open={tempSheetOpen} title="添加临时任务" onClose={() => setTempSheetOpen(false)}>
         <label className="mb-1 block text-sm font-semibold">任务名称</label>
@@ -184,25 +278,26 @@ export function Home({ profile, onOpenSettings }: Props) {
           placeholder="例如：帮妈妈浇花"
           className="w-full rounded-2xl bg-white px-4 py-3 text-cocoa shadow-sm outline-none placeholder:text-cocoa/40"
         />
-        <p className="mt-3 mb-1 text-sm font-semibold">奖励分钟</p>
+        <p className="mt-3 mb-1 text-sm font-semibold">额外奖励（基础 2 分钟 + 额外）</p>
         <div className="flex gap-2">
-          {TEMP_REWARD_OPTIONS.map((minutes) => (
+          {TEMP_EXTRA_OPTIONS.map((extra) => (
             <button
-              key={minutes}
+              key={extra}
               type="button"
-              onClick={() => setTempMinutes(minutes)}
+              onClick={() => setTempExtra(extra)}
               className={`flex-1 rounded-2xl py-3 text-sm font-bold shadow-sm ${
-                tempMinutes === minutes ? 'bg-sun text-cocoa' : 'bg-white text-cocoa/60'
+                tempExtra === extra ? 'bg-sun text-cocoa' : 'bg-white text-cocoa/60'
               }`}
             >
-              {minutes} 分钟
+              +{extra} 分 · 共{2 + extra}分
             </button>
           ))}
         </div>
         <button
           type="button"
-          onClick={addTempTask}
-          className="mt-4 w-full rounded-2xl bg-sun py-3 font-bold text-cocoa shadow"
+          onClick={() => void handleAddTemp()}
+          disabled={busy}
+          className="mt-4 w-full rounded-2xl bg-sun py-3 font-bold text-cocoa shadow disabled:opacity-60"
         >
           添加任务
         </button>
@@ -211,23 +306,20 @@ export function Home({ profile, onOpenSettings }: Props) {
       {/* 今日特殊状态面板 */}
       <Sheet open={statusSheetOpen} title="今日状态" onClose={() => setStatusSheetOpen(false)}>
         <div className="flex flex-col gap-2">
-          {(Object.keys(DAY_STATUS_META) as DayStatus[]).map((status) => {
-            const meta = DAY_STATUS_META[status]
+          {(Object.keys(DAY_STATUS_META) as DayStatus[]).map((item) => {
+            const meta = DAY_STATUS_META[item]
             return (
               <button
-                key={status}
+                key={item}
                 type="button"
-                onClick={() => {
-                  setTodayStatus(status)
-                  setStatusSheetOpen(false)
-                }}
+                onClick={() => void handleStatusChange(item)}
                 className={`flex items-center gap-3 rounded-2xl px-4 py-3 text-left shadow-sm ${
-                  todayStatus === status ? 'bg-sun/60' : 'bg-white'
+                  status === item ? 'bg-sun/60' : 'bg-white'
                 }`}
               >
                 <span className="text-xl">{meta.emoji}</span>
                 <span className="flex-1 font-semibold">{meta.label}</span>
-                {todayStatus === status && <span className="font-bold">✓</span>}
+                {status === item && <span className="font-bold">✓</span>}
               </button>
             )
           })}

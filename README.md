@@ -33,9 +33,9 @@ tsconfig，构建前类型检查由 `tsc --noEmit` 完成，效果相同。
 
 ## 技术栈
 
-React · TypeScript · Vite · Tailwind CSS v4 · Day.js · Vitest
+React · TypeScript · Vite · Tailwind CSS v4 · Day.js · Dexie（IndexedDB）· Recharts · Vitest
 
-（后续阶段将引入 Dexie/IndexedDB、Recharts、vite-plugin-pwa）
+（后续阶段将引入 vite-plugin-pwa）
 
 ## 部署
 

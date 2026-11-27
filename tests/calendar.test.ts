@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import {
   buildMonthGrid,
+  dateKeysBetween,
   daysInMonth,
   formatMonthTitle,
+  mondayIndexOf,
   mondayOffset,
   monthKeyOf,
   shiftMonth,
@@ -59,5 +61,37 @@ describe('calendar 工具（补充决议 R2：周一为一周起始）', () => {
 
   it('weekRangeOf：跨月周', () => {
     expect(weekRangeOf('2026-12-03')).toEqual({ start: '2026-11-30', end: '2026-12-06' })
+  })
+})
+
+describe('mondayIndexOf（R2：周一=0）', () => {
+  it('周一为 0', () => {
+    expect(mondayIndexOf('2026-11-23')).toBe(0)
+  })
+
+  it('周五为 4', () => {
+    expect(mondayIndexOf('2026-11-27')).toBe(4)
+  })
+
+  it('周日为 6', () => {
+    expect(mondayIndexOf('2026-11-29')).toBe(6)
+  })
+})
+
+describe('dateKeysBetween', () => {
+  it('同一天只返回一个日期', () => {
+    expect(dateKeysBetween('2026-11-27', '2026-11-27')).toEqual(['2026-11-27'])
+  })
+
+  it('跨月范围', () => {
+    expect(dateKeysBetween('2026-11-30', '2026-12-02')).toEqual([
+      '2026-11-30',
+      '2026-12-01',
+      '2026-12-02',
+    ])
+  })
+
+  it('起点晚于终点返回空数组', () => {
+    expect(dateKeysBetween('2026-12-02', '2026-11-30')).toEqual([])
   })
 })

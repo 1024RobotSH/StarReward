@@ -1,0 +1,53 @@
+import { db } from '../database/db'
+import type { DailySummaryRow } from '../database/schema'
+import { calculateDailyReward, type RewardResult } from '../engines/rewardEngine'
+
+/**
+ * 奖励服务（PRD 6.4 / 12.1）
+ *
+ * DailySummary 为派生数据：由当天任务的当前有效状态推导，可安全重复调用，
+ * 不会因重复点击而累计（PRD 6.4）。重算可在调用方的 Dexie 事务内执行。
+ */
+
+export type SummarizableTask = {
+  completed: boolean
+  baseRewardSnapshot: number
+  extraRewardSnapshot: number
+}
+
+/** 将每日任务（快照奖励）转为引擎输入并计算 */
+export function summarizeTasks(tasks: readonly SummarizableTask[]): RewardResult {
+  return calculateDailyReward(
+    tasks.map((task) => ({
+      completed: task.completed,
+      rewardMinutes: task.baseRewardSnapshot + task.extraRewardSnapshot,
+    })),
+  )
+}
+
+/** 重算并持久化某天的每日汇总 */
+export async function recalculateDay(childId: number, date: string): Promise<DailySummaryRow> {
+  const tasks = await db.dailyTasks.where('[childId+date]').equals([childId, date]).toArray()
+  const result = summarizeTasks(tasks)
+  const row: Omit<DailySummaryRow, 'id'> = {
+    childId,
+    date,
+    taskCount: tasks.length,
+    completedCount: result.completedCount,
+    taskMinutes: result.taskMinutes,
+    bonusMinutes: result.bonusMinutes,
+    totalMinutes: result.totalMinutes,
+    starEarned: result.starEarned,
+    updatedAt: new Date().toISOString(),
+  }
+  const existing = await db.dailySummaries
+    .where('[childId+date]')
+    .equals([childId, date])
+    .first()
+  if (existing) {
+    await db.dailySummaries.update(existing.id!, row)
+    return { ...row, id: existing.id }
+  }
+  const id = await db.dailySummaries.add(row)
+  return { ...row, id }
+}

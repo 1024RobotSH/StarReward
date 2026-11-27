@@ -11,3 +11,12 @@ export const DAY_STATUS_META: Record<DayStatus, { label: string; emoji: string }
 
 /** 周标题：周一开头（补充决议 R2） */
 export const WEEKDAY_LABELS = ['一', '二', '三', '四', '五', '六', '日']
+
+/** 任务分类 */
+export const TASK_CATEGORIES = ['生活', '学习', '习惯', '其他'] as const
+
+/** 任务 Emoji 备选 */
+export const TASK_EMOJIS = ['🛏️', '📚', '🧸', '🥣', '🎨', '🚿', '🪥', '🏃', '📝', '🧹', '🪴', '🎹']
+
+/** 孩子头像备选 */
+export const CHILD_AVATARS = ['🦁', '🐰', '🐻', '🐼', '🦊', '🐨', '🐯', '🐶']

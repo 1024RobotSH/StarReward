@@ -1,5 +1,6 @@
 import dayjs from 'dayjs'
 import utc from 'dayjs/plugin/utc'
+import { addDays } from './dateKey'
 
 dayjs.extend(utc)
 
@@ -78,4 +79,22 @@ export function weekRangeOf(dateKey: string): { start: string; end: string } {
   const start = day.subtract(offset, 'day').format('YYYY-MM-DD')
   const end = dayjs.utc(start).add(6, 'day').format('YYYY-MM-DD')
   return { start, end }
+}
+
+/** 日期键在一周中的位置：0-6，周一=0（R2） */
+export function mondayIndexOf(dateKey: string): number {
+  return (dayjs.utc(dateKey).day() + 6) % 7
+}
+
+/** 生成 [startKey, endKey] 闭区间内的全部日期键（升序） */
+export function dateKeysBetween(startKey: string, endKey: string): string[] {
+  const keys: string[] = []
+  let cursor = startKey
+  let guard = 0
+  while (cursor <= endKey && guard < 10000) {
+    keys.push(cursor)
+    cursor = addDays(cursor, 1)
+    guard++
+  }
+  return keys
 }

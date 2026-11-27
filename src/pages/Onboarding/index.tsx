@@ -1,19 +1,18 @@
 import { useState } from 'react'
 import type { ChildProfile } from '../../types'
+import { CHILD_AVATARS } from '../../utils/constants'
 
 /**
  * 首次启动引导（补充决议 R8）：
  * 欢迎 → 孩子信息 → 家长 PIN（可跳过）→ 示例任务模板（可跳过）→ 礼物目标（可跳过）→ 首页。
- * Phase 1 演示版：PIN 仅演示输入，不做保存。
+ * 完成后由 App 调用 seedOnboarding 落库（孩子档案 + 选中模板）；PIN 为演示输入，Phase 5 真实实现。
  */
 
 type Props = {
-  onDone: (profile: ChildProfile) => void
+  onDone: (profile: ChildProfile, templates: { emoji: string; name: string }[]) => void
 }
 
 const STEPS = ['欢迎', '孩子', 'PIN', '任务', '礼物']
-
-const AVATARS = ['🦁', '🐰', '🐻', '🐼', '🦊', '🐨', '🐯', '🐶']
 
 const SAMPLE_TEMPLATES = [
   { emoji: '🛏️', name: '整理床铺', reward: '2分钟' },
@@ -34,9 +33,31 @@ export function Onboarding({ onDone }: Props) {
 
   const isLast = step === STEPS.length - 1
 
+  const finish = () => {
+    try {
+      // 礼物目标 Phase 3 接入星星账户后落库，当前暂存 localStorage
+      window.localStorage.setItem(
+        'starReward.giftTarget',
+        JSON.stringify({
+          name: giftName.trim() || '积木玩具',
+          targetStars: Number(targetStars) || 30,
+        }),
+      )
+    } catch {
+      // 忽略写入失败
+    }
+    onDone(
+      { name: name.trim() || '小星星', avatar },
+      SAMPLE_TEMPLATES.filter((_, i) => selectedTemplates[i]).map((t) => ({
+        emoji: t.emoji,
+        name: t.name,
+      })),
+    )
+  }
+
   const next = () => {
     if (isLast) {
-      onDone({ name: name.trim() || '小星星', avatar })
+      finish()
       return
     }
     setStep((s) => s + 1)
@@ -83,7 +104,7 @@ export function Onboarding({ onDone }: Props) {
             />
             <p className="mt-4 mb-1 text-sm font-bold">选一个头像</p>
             <div className="grid grid-cols-4 gap-2">
-              {AVATARS.map((emoji) => (
+              {CHILD_AVATARS.map((emoji) => (
                 <button
                   key={emoji}
                   type="button"
@@ -148,7 +169,9 @@ export function Onboarding({ onDone }: Props) {
                 </button>
               ))}
             </div>
-            <p className="mt-2 text-xs text-cocoa/50">之后可以在家长设置中随时管理任务模板</p>
+            <p className="mt-2 text-xs text-cocoa/50">
+              选中的模板会立即生成今天的任务，之后可以在家长设置中随时管理
+            </p>
           </div>
         )}
 

@@ -1,26 +1,30 @@
+import { useLiveQuery } from 'dexie-react-hooks'
 import { useState } from 'react'
 import { Card } from '../../components/common/Card'
 import { Sheet } from '../../components/common/Sheet'
-import type { ChildProfile } from '../../types'
+import { db } from '../../database/db'
+import { updateChildProfile } from '../../services/taskService'
+import { CHILD_AVATARS } from '../../utils/constants'
+import { TemplateManager } from './TemplateManager'
 
 /**
  * 家长设置页（PRD 3.2）。
- * Phase 1 仅展示入口与说明，功能按阶段逐步接入。
+ * Phase 2：任务模板管理、孩子信息编辑已接入 IndexedDB；
+ * 星星、PIN、备份等入口按后续阶段开放。
  */
 
 type Props = {
-  profile: ChildProfile
   onBack: () => void
   onResetOnboarding: () => void
 }
 
-type MenuItem = { emoji: string; label: string; description: string }
+type MenuItem = { emoji: string; label: string; description: string; action?: 'templates' }
 
 const MENU_ITEMS: MenuItem[] = [
-  { emoji: '📋', label: '任务模板管理', description: '创建和管理任务模板、每周安排与任务奖励。将在 Phase 2 实现。' },
-  { emoji: '🗓️', label: '每周任务安排', description: '设置任务在一周中的哪几天出现。将在 Phase 2 实现。' },
-  { emoji: '⏱️', label: '默认任务奖励', description: '默认基础奖励 2 分钟；单项额外奖励 +0/+1/+2 分钟。将在 Phase 2 实现。' },
-  { emoji: '🌟', label: '每日奖励规则', description: '完成 2 项及以上额外 +5 分钟；当日总奖励严格大于 10 分钟获 1 颗星（规则见 PRD 第六章）。' },
+  { emoji: '📋', label: '任务模板管理', description: '创建和管理任务模板（名称、星期、奖励、启停）。', action: 'templates' },
+  { emoji: '🗓️', label: '每周任务安排', description: '在任务模板中为每项任务勾选出现星期（周一至周日，决议 R2）。', action: 'templates' },
+  { emoji: '⏱️', label: '默认任务奖励', description: '基础奖励固定 2 分钟；单项额外奖励可选 +0/+1/+2 分钟，在任务模板中设置。', action: 'templates' },
+  { emoji: '🌟', label: '每日奖励规则', description: '完成 2 项及以上额外 +5 分钟；当日总奖励严格大于 10 分钟获 1 颗星（PRD 第六章）。' },
   { emoji: '🎁', label: '礼物目标设置', description: '设置礼物名称与目标星星数。将在 Phase 3 实现。' },
   { emoji: '⭐', label: '星星人工调整', description: '补偿或修正星星，每次调整均写入流水。将在 Phase 3 实现。' },
   { emoji: '🔒', label: '家长 PIN', description: '保护家长设置与兑换操作，PIN 加盐哈希保存。将在 Phase 5 实现。' },
@@ -28,9 +32,47 @@ const MENU_ITEMS: MenuItem[] = [
   { emoji: '📄', label: 'CSV 数据导出', description: '导出任务明细、奖励汇总、星星流水与兑换历史（UTF-8 带 BOM）。将在 Phase 5 实现。' },
 ]
 
-export function Settings({ profile, onBack, onResetOnboarding }: Props) {
+export function Settings({ onBack, onResetOnboarding }: Props) {
+  const [view, setView] = useState<'menu' | 'templates'>('menu')
   const [activeItem, setActiveItem] = useState<MenuItem | null>(null)
   const [resetSheetOpen, setResetSheetOpen] = useState(false)
+  const [profileSheetOpen, setProfileSheetOpen] = useState(false)
+  const [profileName, setProfileName] = useState('')
+  const [profileAvatar, setProfileAvatar] = useState('')
+  const [savingProfile, setSavingProfile] = useState(false)
+
+  const child = useLiveQuery(() => db.childProfiles.toCollection().first(), [])
+
+  const openProfileSheet = () => {
+    setProfileName(child?.name ?? '')
+    setProfileAvatar(child?.avatar ?? '🦁')
+    setProfileSheetOpen(true)
+  }
+
+  const saveProfile = async () => {
+    if (!child) return
+    const name = profileName.trim()
+    if (!name || savingProfile) return
+    setSavingProfile(true)
+    try {
+      await updateChildProfile(child.id!, { name, avatar: profileAvatar })
+      setProfileSheetOpen(false)
+    } finally {
+      setSavingProfile(false)
+    }
+  }
+
+  if (view === 'templates') {
+    return <TemplateManager onBack={() => setView('menu')} />
+  }
+
+  const handleMenuClick = (item: MenuItem) => {
+    if (item.action === 'templates') {
+      setView('templates')
+      return
+    }
+    setActiveItem(item)
+  }
 
   return (
     <div className="px-5 pt-8 pb-32">
@@ -47,12 +89,15 @@ export function Settings({ profile, onBack, onResetOnboarding }: Props) {
       </header>
 
       {/* 孩子信息 */}
-      <Card className="flex items-center gap-4">
-        <span className="text-4xl">{profile.avatar}</span>
-        <div className="flex-1">
-          <p className="font-bold">{profile.name}</p>
-          <p className="text-xs text-cocoa/60">编辑孩子信息将在 Phase 2 开放</p>
-        </div>
+      <Card>
+        <button type="button" onClick={openProfileSheet} className="flex w-full items-center gap-4 text-left">
+          <span className="text-4xl">{child?.avatar ?? '🦁'}</span>
+          <span className="flex-1">
+            <span className="block font-bold">{child?.name ?? '—'}</span>
+            <span className="block text-xs text-cocoa/60">点击编辑昵称和头像</span>
+          </span>
+          <span className="text-cocoa/40">›</span>
+        </button>
       </Card>
 
       {/* 功能入口 */}
@@ -61,7 +106,7 @@ export function Settings({ profile, onBack, onResetOnboarding }: Props) {
           <button
             key={item.label}
             type="button"
-            onClick={() => setActiveItem(item)}
+            onClick={() => handleMenuClick(item)}
             className="flex w-full items-center gap-3 border-t border-cocoa/10 px-4 py-3 text-left first:border-t-0"
           >
             <span className="text-xl">{item.emoji}</span>
@@ -75,9 +120,9 @@ export function Settings({ profile, onBack, onResetOnboarding }: Props) {
       <Card className="mt-4">
         <p className="text-sm font-bold">应用信息</p>
         <p className="mt-1 text-xs text-cocoa/60">
-          星愿 v0.1.0 · 开发阶段：Phase 1
+          星愿 v0.1.0 · 开发阶段：Phase 2
           <br />
-          数据存储：完全本地（IndexedDB 将在 Phase 2 接入，当前为演示数据）
+          数据存储：本地 IndexedDB（Dexie）
           <br />
           部署：GitHub Actions → GitHub Pages
         </p>
@@ -98,11 +143,59 @@ export function Settings({ profile, onBack, onResetOnboarding }: Props) {
       {/* 功能说明面板 */}
       <Sheet open={activeItem !== null} title={activeItem?.label ?? ''} onClose={() => setActiveItem(null)}>
         <p className="text-sm">{activeItem?.description}</p>
+        {activeItem?.action === 'templates' && (
+          <button
+            type="button"
+            onClick={() => {
+              setView('templates')
+              setActiveItem(null)
+            }}
+            className="mt-4 w-full rounded-2xl bg-sun py-3 font-bold text-cocoa shadow"
+          >
+            打开任务模板管理
+          </button>
+        )}
+      </Sheet>
+
+      {/* 孩子信息编辑 */}
+      <Sheet open={profileSheetOpen} title="孩子信息" onClose={() => setProfileSheetOpen(false)}>
+        <label className="mb-1 block text-sm font-semibold">昵称</label>
+        <input
+          type="text"
+          value={profileName}
+          onChange={(e) => setProfileName(e.target.value)}
+          className="w-full rounded-2xl bg-white px-4 py-3 text-cocoa shadow-sm outline-none"
+        />
+        <p className="mt-3 mb-1 text-sm font-semibold">头像</p>
+        <div className="grid grid-cols-4 gap-2">
+          {CHILD_AVATARS.map((emoji) => (
+            <button
+              key={emoji}
+              type="button"
+              onClick={() => setProfileAvatar(emoji)}
+              className={`rounded-2xl py-3 text-3xl shadow-sm ${
+                profileAvatar === emoji ? 'bg-sun/70' : 'bg-white'
+              }`}
+            >
+              {emoji}
+            </button>
+          ))}
+        </div>
+        <button
+          type="button"
+          onClick={() => void saveProfile()}
+          disabled={savingProfile}
+          className="mt-4 w-full rounded-2xl bg-sun py-3 font-bold text-cocoa shadow disabled:opacity-60"
+        >
+          保存
+        </button>
       </Sheet>
 
       {/* 重置引导确认 */}
       <Sheet open={resetSheetOpen} title="重新演示首次引导" onClose={() => setResetSheetOpen(false)}>
-        <p className="text-sm">将重新显示首次启动引导流程（演示数据不会丢失）。</p>
+        <p className="text-sm">
+          将重新显示首次启动引导流程。已有任务模板和数据不会丢失，重新选择后会更新孩子信息并补充缺失的示例模板。
+        </p>
         <button
           type="button"
           onClick={() => {
