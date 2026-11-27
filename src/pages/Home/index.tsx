@@ -1,11 +1,11 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Card } from '../../components/common/Card'
 import { Sheet } from '../../components/common/Sheet'
 import { db } from '../../database/db'
 import type { DailyTaskRow } from '../../database/schema'
 import { useLocalStorage } from '../../hooks/useLocalStorage'
-import { getDailyComment, setParentComment } from '../../services/commentService'
+import { getDailyComment, setParentComment, syncDailyComment } from '../../services/commentService'
 import { summarizeTasks } from '../../services/rewardService'
 import {
   confirmDailyStarRevocation,
@@ -54,6 +54,11 @@ export function Home({ onOpenSettings }: Props) {
     () => (child ? getDailyComment(child.id!, today) : undefined),
     [child?.id, today],
   )
+
+  // 自动点评持久化必须在 liveQuery 之外执行（写库）
+  useEffect(() => {
+    if (child) void syncDailyComment(child.id!, today)
+  }, [child, today])
 
   const [celebrate, setCelebrate] = useState(false)
   const [busy, setBusy] = useState(false)

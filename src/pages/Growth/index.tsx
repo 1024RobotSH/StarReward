@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   Bar,
   BarChart,
@@ -15,7 +15,7 @@ import {
 import { Card } from '../../components/common/Card'
 import { db } from '../../database/db'
 import { computePeriodStats } from '../../engines/statisticsEngine'
-import { getDailyComment } from '../../services/commentService'
+import { getDailyComment, syncDailyComment } from '../../services/commentService'
 import { getSpentInMonth, getStarBalance } from '../../services/starService'
 import {
   getMonthBackfillCount,
@@ -62,6 +62,11 @@ export function Growth() {
     () => (child ? getDailyComment(child.id!, today) : undefined),
     [child?.id, today],
   )
+
+  // 自动点评持久化必须在 liveQuery 之外执行（写库）
+  useEffect(() => {
+    if (child) void syncDailyComment(child.id!, today)
+  }, [child, today])
   const backfillCount = useLiveQuery(
     () => (child && period === 'month' ? getMonthBackfillCount(child.id!, monthKeyOf(today)) : undefined),
     [child?.id, period, today],

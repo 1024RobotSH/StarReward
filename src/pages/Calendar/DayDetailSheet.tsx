@@ -1,9 +1,9 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Sheet } from '../../components/common/Sheet'
 import { PinGateSheet } from '../../components/parent/PinGateSheet'
 import type { DailyTaskRow } from '../../database/schema'
-import { getDailyComment, setParentComment } from '../../services/commentService'
+import { getDailyComment, setParentComment, syncDailyComment } from '../../services/commentService'
 import { hasPin, isParentUnlocked } from '../../services/pinService'
 import { summarizeTasks } from '../../services/rewardService'
 import {
@@ -50,6 +50,11 @@ export function DayDetailSheet({ childId, dateKey, onClose }: Props) {
     () => (childId !== undefined && dateKey ? getDailyComment(childId, dateKey) : undefined),
     [childId, dateKey],
   )
+
+  // 自动点评持久化必须在 liveQuery 之外执行（写库）
+  useEffect(() => {
+    if (childId !== undefined && dateKey) void syncDailyComment(childId, dateKey)
+  }, [childId, dateKey])
 
   const [busy, setBusy] = useState(false)
   const [undoTask, setUndoTask] = useState<DailyTaskRow | null>(null)

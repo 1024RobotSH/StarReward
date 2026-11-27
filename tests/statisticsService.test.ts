@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { db } from '../src/database/db'
-import { getDailyComment, setParentComment } from '../src/services/commentService'
+import { getDailyComment, setParentComment, syncDailyComment } from '../src/services/commentService'
 import {
   getMonthBackfillCount,
   getMonthOverview,
@@ -154,6 +154,27 @@ describe('家长点评（PRD 第十一章）', () => {
     expect(comment.autoComment).toContain('🌟')
     const logs = await db.operationLogs.toArray()
     expect(logs.some((l) => l.action === 'parent_comment_edit')).toBe(true)
+  })
+
+  it('getDailyComment 只读：不写库（liveQuery 兼容，修复 ReadOnlyError）', async () => {
+    const childId = await makeChild('2026-11-26')
+    await makeTemplate(childId)
+    await ensureTasksThrough(childId, '2026-11-27')
+    await getDailyComment(childId, '2026-11-27')
+    expect(await db.dailyComments.count()).toBe(0)
+  })
+
+  it('syncDailyComment 在 liveQuery 之外持久化自动点评', async () => {
+    const childId = await makeChild('2026-11-26')
+    await makeTemplate(childId)
+    await ensureTasksThrough(childId, '2026-11-27')
+    await syncDailyComment(childId, '2026-11-27')
+    const row = await db.dailyComments
+      .where('[childId+date]')
+      .equals([childId, '2026-11-27'])
+      .first()
+    expect(row?.autoComment).toContain('💪')
+    expect(await db.dailyComments.count()).toBe(1)
   })
 })
 
