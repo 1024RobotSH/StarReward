@@ -4,6 +4,7 @@ import { Card } from '../../components/common/Card'
 import { Sheet } from '../../components/common/Sheet'
 import { db } from '../../database/db'
 import type { DailyTaskRow } from '../../database/schema'
+import { useLocalStorage } from '../../hooks/useLocalStorage'
 import { getDailyComment, setParentComment } from '../../services/commentService'
 import { summarizeTasks } from '../../services/rewardService'
 import {
@@ -64,6 +65,16 @@ export function Home({ onOpenSettings }: Props) {
   const [tempName, setTempName] = useState('')
   const [tempExtra, setTempExtra] = useState(0)
   const [commentText, setCommentText] = useState('')
+
+  // 备份提醒（R9）：距上次备份超过 7 天时应用内提示，可延后 7 天
+  const [lastBackupAt, setLastBackupAt] = useLocalStorage('starReward.lastBackupAt', '')
+  const backupDays = useMemo(() => {
+    if (!lastBackupAt) return null
+    const elapsed = Date.now() - Date.parse(lastBackupAt)
+    if (!Number.isFinite(elapsed) || elapsed < 0) return null
+    return Math.floor(elapsed / 86_400_000)
+  }, [lastBackupAt])
+  const showBackupReminder = backupDays === null || backupDays >= 7
 
   const status = record?.dayStatus ?? 'normal'
   const result = tasks ? summarizeTasks(tasks) : null
@@ -168,6 +179,34 @@ export function Home({ onOpenSettings }: Props) {
         <p className="mt-3 text-lg">🌞 {child?.name ?? '小朋友'}，今天也要加油呀！</p>
         <p className="mt-1 text-sm text-cocoa/60">{formatDateKey(today)}</p>
       </header>
+
+      {/* 备份提醒横幅（R9） */}
+      {showBackupReminder && (
+        <div className="mx-5 mb-4 rounded-3xl bg-softpink p-4 shadow-sm">
+          <p className="text-sm font-semibold">
+            💾 {backupDays === null ? '还没有备份过数据' : `已 ${backupDays} 天未备份数据`}
+          </p>
+          <p className="mt-1 text-xs text-cocoa/60">
+            数据保存在本机浏览器（IndexedDB），清理浏览器数据可能造成丢失，建议定期导出备份（PRD 13.4）。
+          </p>
+          <div className="mt-2 flex gap-2">
+            <button
+              type="button"
+              onClick={() => setLastBackupAt(new Date().toISOString())}
+              className="flex-1 rounded-2xl bg-white py-2 text-xs font-bold text-cocoa/60 shadow-sm"
+            >
+              7 天后再提醒
+            </button>
+            <button
+              type="button"
+              onClick={onOpenSettings}
+              className="flex-1 rounded-2xl bg-sun py-2 text-xs font-bold text-cocoa shadow"
+            >
+              去备份
+            </button>
+          </div>
+        </div>
+      )}
 
       <main className="px-5">
         {/* 今日任务区域 */}

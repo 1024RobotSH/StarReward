@@ -23,6 +23,11 @@ const ACTION_META: Record<string, { emoji: string; label: string }> = {
   gift_target_set: { emoji: '🎁', label: '设置礼物目标' },
   gift_redeem: { emoji: '🎉', label: '兑换礼物' },
   parent_comment_edit: { emoji: '💬', label: '编辑家长点评' },
+  pin_set: { emoji: '🔒', label: '设置家长 PIN' },
+  pin_change: { emoji: '🔒', label: '修改家长 PIN' },
+  pin_disabled: { emoji: '🔒', label: '关闭家长 PIN' },
+  backup_export: { emoji: '💾', label: '导出数据备份' },
+  backup_restore: { emoji: '♻️', label: '恢复数据备份' },
 }
 
 function formatJson(raw: string): string {

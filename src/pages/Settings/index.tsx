@@ -1,8 +1,11 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useState } from 'react'
+import { BackupSheet } from '../../components/backup/BackupSheet'
+import { CsvExportSheet } from '../../components/backup/CsvExportSheet'
 import { Card } from '../../components/common/Card'
 import { GiftSettingSheet } from '../../components/gift/GiftSettingSheet'
 import { Sheet } from '../../components/common/Sheet'
+import { PinSettingsSheet } from '../../components/parent/PinSettingsSheet'
 import { StarAdjustSheet } from '../../components/star/StarAdjustSheet'
 import { db } from '../../database/db'
 import { updateChildProfile } from '../../services/taskService'
@@ -25,7 +28,7 @@ type MenuItem = {
   emoji: string
   label: string
   description: string
-  action?: 'templates' | 'gift' | 'starAdjust' | 'logs'
+  action?: 'templates' | 'gift' | 'starAdjust' | 'logs' | 'pin' | 'backup' | 'csv'
 }
 
 const MENU_ITEMS: MenuItem[] = [
@@ -36,9 +39,9 @@ const MENU_ITEMS: MenuItem[] = [
   { emoji: '🎁', label: '礼物目标设置', description: '设置礼物名称、图标与目标星星数；新目标自动停用旧目标（R12）。', action: 'gift' },
   { emoji: '⭐', label: '星星人工调整', description: '补偿或修正星星，每次调整必须填写原因并写入流水（PRD 7.5）。', action: 'starAdjust' },
   { emoji: '📜', label: '操作日志', description: '查看模板、补录、状态、星星调整等操作记录及修改前后数据。', action: 'logs' },
-  { emoji: '🔒', label: '家长 PIN', description: '保护家长设置与兑换操作，PIN 加盐哈希保存。将在 Phase 5 实现。' },
-  { emoji: '💾', label: '数据备份与恢复', description: 'JSON 完整备份/恢复（整体替换，恢复前自动备份）。将在 Phase 5 实现。' },
-  { emoji: '📄', label: 'CSV 数据导出', description: '导出任务明细、奖励汇总、星星流水与兑换历史（UTF-8 带 BOM）。将在 Phase 5 实现。' },
+  { emoji: '🔒', label: '家长 PIN', description: '设置/修改/关闭家长 PIN，PBKDF2 加盐哈希保存，不写入备份。', action: 'pin' },
+  { emoji: '💾', label: '数据备份与恢复', description: 'JSON 完整备份与整体替换恢复（校验通过后单事务执行，恢复前自动备份）。', action: 'backup' },
+  { emoji: '📄', label: 'CSV 数据导出', description: '任务明细、奖励汇总、星星流水、兑换历史（UTF-8 带 BOM）。', action: 'csv' },
 ]
 
 export function Settings({ onBack, onResetOnboarding }: Props) {
@@ -51,6 +54,9 @@ export function Settings({ onBack, onResetOnboarding }: Props) {
   const [savingProfile, setSavingProfile] = useState(false)
   const [giftSheetOpen, setGiftSheetOpen] = useState(false)
   const [adjustSheetOpen, setAdjustSheetOpen] = useState(false)
+  const [pinSheetOpen, setPinSheetOpen] = useState(false)
+  const [backupSheetOpen, setBackupSheetOpen] = useState(false)
+  const [csvSheetOpen, setCsvSheetOpen] = useState(false)
 
   const child = useLiveQuery(() => db.childProfiles.toCollection().first(), [])
 
@@ -96,6 +102,18 @@ export function Settings({ onBack, onResetOnboarding }: Props) {
     }
     if (item.action === 'starAdjust') {
       setAdjustSheetOpen(true)
+      return
+    }
+    if (item.action === 'pin') {
+      setPinSheetOpen(true)
+      return
+    }
+    if (item.action === 'backup') {
+      setBackupSheetOpen(true)
+      return
+    }
+    if (item.action === 'csv') {
+      setCsvSheetOpen(true)
       return
     }
     setActiveItem(item)
@@ -231,6 +249,23 @@ export function Settings({ onBack, onResetOnboarding }: Props) {
         childId={child?.id}
         onClose={() => setAdjustSheetOpen(false)}
       />
+
+      {/* 家长 PIN 设置 */}
+      <PinSettingsSheet
+        open={pinSheetOpen}
+        childId={child?.id}
+        onClose={() => setPinSheetOpen(false)}
+      />
+
+      {/* 数据备份与恢复 */}
+      <BackupSheet
+        open={backupSheetOpen}
+        childId={child?.id}
+        onClose={() => setBackupSheetOpen(false)}
+      />
+
+      {/* CSV 导出 */}
+      <CsvExportSheet open={csvSheetOpen} onClose={() => setCsvSheetOpen(false)} />
 
       {/* 重置引导确认 */}
       <Sheet open={resetSheetOpen} title="重新演示首次引导" onClose={() => setResetSheetOpen(false)}>

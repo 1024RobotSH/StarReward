@@ -4,6 +4,7 @@ import { REWARD_RULES } from '../engines/rewardEngine'
 import type { DayStatus } from '../types'
 import { dateKeysBetween, mondayIndexOf } from '../utils/calendar'
 import { addDays, todayKey } from '../utils/dateKey'
+import { writeOperationLog as writeLog } from './logService'
 import { recalculateDay } from './rewardService'
 import { syncDailyStar, type DailyStarSyncResult } from './starService'
 
@@ -13,32 +14,6 @@ import { syncDailyStar, type DailyStarSyncResult } from './starService'
  */
 
 const nowIso = () => new Date().toISOString()
-
-function toJson(value: unknown): string {
-  return JSON.stringify(value ?? null)
-}
-
-async function writeLog(
-  childId: number,
-  action: string,
-  entityType: string,
-  entityId: number | null,
-  before: unknown,
-  after: unknown,
-  /** 业务日期（补录操作传补录目标日期，PRD 9.3）；默认今天 */
-  logDate: string = todayKey(),
-): Promise<void> {
-  await db.operationLogs.add({
-    childId,
-    date: logDate,
-    action,
-    entityType,
-    entityId,
-    before: toJson(before),
-    after: toJson(after),
-    createdAt: nowIso(),
-  })
-}
 
 /** 获取当前孩子档案（V1.0 单孩子） */
 export async function getChild(): Promise<ChildProfileRow | undefined> {

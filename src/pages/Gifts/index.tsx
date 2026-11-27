@@ -5,6 +5,7 @@ import { ProgressBar } from '../../components/common/ProgressBar'
 import { Sheet } from '../../components/common/Sheet'
 import { db } from '../../database/db'
 import { getActiveGift, listRedemptions, redeemGift } from '../../services/giftService'
+import { hasPin, isParentUnlocked, unlockParentSession, verifyPin } from '../../services/pinService'
 import { getStarBalance, listTransactions } from '../../services/starService'
 
 /**
@@ -36,12 +37,21 @@ export function Gifts() {
 
   const [redeemSheetOpen, setRedeemSheetOpen] = useState(false)
   const [redeemError, setRedeemError] = useState('')
+  const [needsPin, setNeedsPin] = useState(false)
+  const [redeemPin, setRedeemPin] = useState('')
   const [busy, setBusy] = useState(false)
   const [celebrated, setCelebrated] = useState<{ name: string; emoji: string } | null>(null)
 
   const loading =
     !child || balance === undefined || redemptions === undefined || transactions === undefined
   const canRedeem = gift !== undefined && balance !== undefined && balance >= gift.targetStars
+
+  const openRedeemSheet = () => {
+    setRedeemError('')
+    setRedeemPin('')
+    setNeedsPin(hasPin() && !isParentUnlocked())
+    setRedeemSheetOpen(true)
+  }
 
   const handleRedeem = async () => {
     if (!child || !gift || busy) return
@@ -57,6 +67,20 @@ export function Gifts() {
     } finally {
       setBusy(false)
     }
+  }
+
+  /** 兑换确认：家长 PIN 验证（PRD 7.3 / 14.2）后执行 */
+  const submitRedeem = async () => {
+    if (needsPin) {
+      const ok = await verifyPin(redeemPin)
+      if (!ok) {
+        setRedeemError('PIN 不正确，请重试')
+        setRedeemPin('')
+        return
+      }
+      unlockParentSession()
+    }
+    await handleRedeem()
   }
 
   if (loading) {
@@ -112,7 +136,7 @@ export function Gifts() {
         )}
         <button
           type="button"
-          onClick={() => setRedeemSheetOpen(true)}
+          onClick={openRedeemSheet}
           disabled={busy}
           className="mt-3 w-full rounded-2xl bg-sun py-3 font-bold text-cocoa shadow disabled:opacity-60"
         >
@@ -179,13 +203,28 @@ export function Gifts() {
               确定用 <span className="font-bold">{gift.targetStars}颗</span> 星星兑换「{gift.name}
               」吗？
             </p>
-            <p className="mt-2 text-sm">
-              兑换需要家长确认（Phase 5 将要求输入 PIN），兑换后星星将被扣除。
-            </p>
+            {needsPin ? (
+              <>
+                <p className="mt-2 text-sm">
+                  兑换需要家长确认，请输入家长 PIN（PRD 7.3 / 14.2）。
+                </p>
+                <input
+                  type="password"
+                  inputMode="numeric"
+                  maxLength={4}
+                  value={redeemPin}
+                  onChange={(e) => setRedeemPin(e.target.value.replace(/\D/g, ''))}
+                  placeholder="4 位数字"
+                  className="mt-2 w-full rounded-2xl bg-white px-4 py-3 text-center text-2xl tracking-[0.5em] text-cocoa shadow-sm outline-none placeholder:text-base placeholder:tracking-normal placeholder:text-cocoa/30"
+                />
+              </>
+            ) : (
+              <p className="mt-2 text-sm">兑换后星星将被扣除（家长确认）。</p>
+            )}
             {redeemError && <p className="mt-2 text-sm text-rose-600">{redeemError}</p>}
             <button
               type="button"
-              onClick={() => void handleRedeem()}
+              onClick={() => void submitRedeem()}
               disabled={busy}
               className="mt-4 w-full rounded-2xl bg-sun py-3 font-bold text-cocoa shadow disabled:opacity-60"
             >

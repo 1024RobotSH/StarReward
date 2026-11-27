@@ -1,8 +1,10 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Sheet } from '../../components/common/Sheet'
+import { PinGateSheet } from '../../components/parent/PinGateSheet'
 import type { DailyTaskRow } from '../../database/schema'
 import { getDailyComment, setParentComment } from '../../services/commentService'
+import { hasPin, isParentUnlocked } from '../../services/pinService'
 import { summarizeTasks } from '../../services/rewardService'
 import {
   confirmDailyStarRevocation,
@@ -60,6 +62,18 @@ export function DayDetailSheet({ childId, dateKey, onClose }: Props) {
   const [tempName, setTempName] = useState('')
   const [tempExtra, setTempExtra] = useState(0)
   const [commentText, setCommentText] = useState('')
+  const [gateOpen, setGateOpen] = useState(false)
+  const pendingOp = useRef<(() => void) | null>(null)
+
+  /** 家长操作门禁（PRD 14.2：修改历史任务、删除重要记录等需家长确认） */
+  const requireParent = (op: () => void) => {
+    if (hasPin() && !isParentUnlocked()) {
+      pendingOp.current = op
+      setGateOpen(true)
+      return
+    }
+    op()
+  }
 
   if (!dateKey) return null
   if (!tasks || !childId) {
@@ -290,7 +304,7 @@ export function DayDetailSheet({ childId, dateKey, onClose }: Props) {
           </button>
           <button
             type="button"
-            onClick={() => void confirmUndo()}
+            onClick={() => requireParent(() => void confirmUndo())}
             className="flex-1 rounded-2xl bg-sun py-3 font-bold text-cocoa shadow"
           >
             {undoImpact?.revokesStar && undoImpact.balanceAfterRevocation < 0
@@ -324,7 +338,7 @@ export function DayDetailSheet({ childId, dateKey, onClose }: Props) {
           </button>
           <button
             type="button"
-            onClick={() => void confirmDelete()}
+            onClick={() => requireParent(() => void confirmDelete())}
             className="flex-1 rounded-2xl bg-rose-500 py-3 font-bold text-white shadow"
           >
             删除
@@ -364,7 +378,7 @@ export function DayDetailSheet({ childId, dateKey, onClose }: Props) {
         )}
         <button
           type="button"
-          onClick={() => void handleAddTemp()}
+          onClick={() => requireParent(() => void handleAddTemp())}
           disabled={busy || !tempName.trim()}
           className="mt-4 w-full rounded-2xl bg-sun py-3 font-bold text-cocoa shadow disabled:opacity-50"
         >
@@ -381,7 +395,7 @@ export function DayDetailSheet({ childId, dateKey, onClose }: Props) {
               <button
                 key={item}
                 type="button"
-                onClick={() => void handleStatusChange(item)}
+                onClick={() => requireParent(() => void handleStatusChange(item))}
                 className={`flex items-center gap-3 rounded-2xl px-4 py-3 text-left shadow-sm ${
                   status === item ? 'bg-sun/60' : 'bg-white'
                 }`}
@@ -409,13 +423,29 @@ export function DayDetailSheet({ childId, dateKey, onClose }: Props) {
         />
         <button
           type="button"
-          onClick={() => void saveComment()}
+          onClick={() => requireParent(() => void saveComment())}
           disabled={busy}
           className="mt-4 w-full rounded-2xl bg-sun py-3 font-bold text-cocoa shadow disabled:opacity-60"
         >
           保存点评
         </button>
       </Sheet>
+
+      {/* 家长 PIN 门禁（PRD 14.2） */}
+      <PinGateSheet
+        open={gateOpen}
+        title="家长确认"
+        onSuccess={() => {
+          setGateOpen(false)
+          const op = pendingOp.current
+          pendingOp.current = null
+          if (op) op()
+        }}
+        onClose={() => {
+          setGateOpen(false)
+          pendingOp.current = null
+        }}
+      />
     </Sheet>
   )
 }
