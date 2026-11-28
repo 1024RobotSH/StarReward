@@ -14,7 +14,7 @@ import { ensureTasksThrough, getOrCreateChildProfile, seedOnboarding } from './s
 import type { ChildProfile, TabKey } from './types'
 import { todayKey } from './utils/dateKey'
 
-const DEFAULT_PROFILE: ChildProfile = { name: '小星星', avatar: '🦁' }
+const DEFAULT_PROFILE: ChildProfile = { name: '小星星', avatar: '🐯' }
 
 function App() {
   const [onboardingDone, setOnboardingDone] = useLocalStorage('starReward.onboardingDone', false)

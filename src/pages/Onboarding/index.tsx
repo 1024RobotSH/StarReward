@@ -1,7 +1,8 @@
 import { useState } from 'react'
+import { ChildAvatar } from '../../components/avatar/ChildAvatar'
 import { setPin as savePin } from '../../services/pinService'
 import type { ChildProfile } from '../../types'
-import { CHILD_AVATARS } from '../../utils/constants'
+import { CHILD_AVATARS, ZODIAC_NAMES } from '../../utils/constants'
 
 /**
  * 首次启动引导（补充决议 R8）：
@@ -26,7 +27,7 @@ const PRIMARY_LABELS = ['开始吧', '下一步', '下一步', '下一步', '完
 export function Onboarding({ onDone }: Props) {
   const [step, setStep] = useState(0)
   const [name, setName] = useState('小星星')
-  const [avatar, setAvatar] = useState('🦁')
+  const [avatar, setAvatar] = useState('🐯')
   const [pin, setPin] = useState('')
   const [selectedTemplates, setSelectedTemplates] = useState([true, true, true])
   const [giftName, setGiftName] = useState('积木玩具')
@@ -107,18 +108,19 @@ export function Onboarding({ onDone }: Props) {
               onChange={(e) => setName(e.target.value)}
               className="w-full rounded-2xl bg-white px-4 py-3 text-cocoa shadow-sm outline-none"
             />
-            <p className="mt-4 mb-1 text-sm font-bold">选一个头像</p>
+            <p className="mt-4 mb-1 text-sm font-bold">选一个生肖头像</p>
             <div className="grid grid-cols-4 gap-2">
               {CHILD_AVATARS.map((emoji) => (
                 <button
                   key={emoji}
                   type="button"
                   onClick={() => setAvatar(emoji)}
-                  className={`rounded-2xl py-3 text-3xl shadow-sm ${
+                  className={`flex flex-col items-center gap-0.5 rounded-2xl py-2 shadow-sm ${
                     avatar === emoji ? 'bg-sun/70' : 'bg-white'
                   }`}
                 >
-                  {emoji}
+                  <ChildAvatar emoji={emoji} className="h-11 w-11" />
+                  <span className="text-[10px] font-semibold text-cocoa/50">{ZODIAC_NAMES[emoji]}</span>
                 </button>
               ))}
             </div>

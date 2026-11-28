@@ -119,9 +119,17 @@ await send('Page.enable')
 await send('Runtime.enable')
 
 await navigate(BASE)
+// 首次访问：进入引导页第二步，检查 12 生肖插画全部渲染
+await evaluate(`[...document.querySelectorAll('button')].find((b) => b.innerText.includes('开始'))?.click()`)
+await sleep(800)
+const zodiacCount = await evaluate(
+  `document.querySelectorAll('svg[aria-label]').length`,
+)
+check('引导页：12 生肖插画全部渲染', zodiacCount === 12, `${zodiacCount} 个`)
+
 await evaluate(
   `localStorage.setItem('starReward.onboardingDone','true');
-   localStorage.setItem('starReward.childProfile', JSON.stringify({name:'验证宝宝',avatar:'🦁'}))`,
+   localStorage.setItem('starReward.childProfile', JSON.stringify({name:'验证宝宝',avatar:'🐯'}))`,
 )
 await navigate(BASE)
 await sleep(1500)
@@ -309,12 +317,16 @@ const mine = await evaluate(`(() => {
     hasMenu: ['任务管理', '目标礼物', '操作日志', '家长 PIN', '数据备份与恢复', 'CSV 数据导出'].every((t) => text.includes(t)),
     hasBackup: text.includes('备份状态') && text.includes('去备份'),
     hasAbout: text.includes('关于星愿'),
+    hasIllustratedAvatar: Boolean(document.querySelector('svg[aria-label="虎头像"]')),
+    noEditHintText: !text.includes('点击编辑昵称和头像'),
   }
 })()`)
 check('我的：家长设置分区卡', mine.hasParentCard)
 check('我的：六个功能入口', mine.hasMenu)
 check('我的：备份状态卡（R9 移入）', mine.hasBackup)
 check('我的：关于星愿卡', mine.hasAbout)
+check('我的：生肖（虎）头像 SVG 插画渲染', mine.hasIllustratedAvatar)
+check('我的：资料卡无提示文字', mine.noEditHintText)
 
 console.log('运行时异常数:', runtimeErrors.length, runtimeErrors.slice(0, 3))
 const failed = results.filter((r) => !r.ok)

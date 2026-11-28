@@ -1,5 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useMemo, useState } from 'react'
+import { ChildAvatar } from '../../components/avatar/ChildAvatar'
 import { BackupSheet } from '../../components/backup/BackupSheet'
 import { CsvExportSheet } from '../../components/backup/CsvExportSheet'
 import { Card } from '../../components/common/Card'
@@ -9,7 +10,7 @@ import { PinSettingsSheet } from '../../components/parent/PinSettingsSheet'
 import { db } from '../../database/db'
 import { useLocalStorage } from '../../hooks/useLocalStorage'
 import { updateChildProfile } from '../../services/taskService'
-import { APP_VERSION, CHILD_AVATARS } from '../../utils/constants'
+import { APP_VERSION, CHILD_AVATARS, ZODIAC_NAMES } from '../../utils/constants'
 import { OperationLogsView } from './OperationLogsView'
 import { TemplateManager } from './TemplateManager'
 
@@ -104,9 +105,7 @@ export function Settings() {
       {/* 孩子信息（点击整卡编辑昵称和头像） */}
       <Card>
         <button type="button" onClick={openProfileSheet} className="flex w-full items-center gap-3 text-left">
-          <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-[20px] bg-gradient-to-br from-[#FFE1A8] to-[#FFC15E] text-[32px]">
-            {child?.avatar ?? '🦁'}
-          </span>
+          <ChildAvatar emoji={child?.avatar ?? '🦁'} className="h-14 w-14" />
           <b className="min-w-0 flex-1 truncate text-lg leading-tight">{child?.name ?? '—'}</b>
           <span className="text-muted">›</span>
         </button>
@@ -197,18 +196,19 @@ export function Settings() {
           onChange={(e) => setProfileName(e.target.value)}
           className="w-full rounded-2xl border border-line bg-white px-4 py-3 text-cocoa shadow-sm outline-none"
         />
-        <p className="mt-3 mb-1 text-sm font-semibold">头像</p>
+        <p className="mt-3 mb-1 text-sm font-semibold">生肖头像</p>
         <div className="grid grid-cols-4 gap-2">
           {CHILD_AVATARS.map((emoji) => (
             <button
               key={emoji}
               type="button"
               onClick={() => setProfileAvatar(emoji)}
-              className={`rounded-2xl border py-3 text-3xl shadow-sm ${
+              className={`flex flex-col items-center gap-0.5 rounded-2xl border py-2 shadow-sm ${
                 profileAvatar === emoji ? 'border-sun bg-sun-soft' : 'border-line bg-white'
               }`}
             >
-              {emoji}
+              <ChildAvatar emoji={emoji} className="h-11 w-11" />
+              <span className="text-[10px] font-semibold text-muted">{ZODIAC_NAMES[emoji]}</span>
             </button>
           ))}
         </div>
