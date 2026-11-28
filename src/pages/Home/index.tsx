@@ -258,7 +258,7 @@ export function Home() {
   }
 
   return (
-    <div className="pb-32">
+    <div className="pb-32 px-5">
       {/* Hero（标题 + 星星余额 + 进度环 + 今日奖励 + 获星进度条） */}
       <HomeHero
         dateLabel={formatDateKey(today)}
@@ -272,7 +272,7 @@ export function Home() {
         celebrate={celebrate}
       />
 
-      <main className="px-5">
+      <main>
         {/* 今日任务列表 */}
         <HomeTaskList
           tasks={tasks}

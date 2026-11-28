@@ -31,7 +31,7 @@ export function HomeHero({
   return (
     <>
       {/* 顶部区域：标题 + 日期 + 星星余额胶囊 */}
-      <header className="px-5 pt-8 pb-3">
+      <header className="pt-8 pb-3">
         <div className="flex items-center justify-between">
           <div>
             <h1 className="text-2xl font-bold leading-tight tracking-tight">星愿 ✨</h1>
