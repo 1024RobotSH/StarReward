@@ -138,6 +138,11 @@ export function TemplateFormSheet({ open, initial, childId, onClose }: Props) {
           </button>
         ))}
       </div>
+      <p className="mt-2 text-xs text-cocoa/60">
+        完成此项任务共得{' '}
+        <b className="text-cocoa/80">{REWARD_RULES.baseTaskMinutes + rewardMinutes} 分钟</b>
+        （基础 2 分钟 + 额外 {rewardMinutes} 分钟）
+      </p>
 
       <p className="mt-3 mb-1 text-sm font-semibold">出现星期</p>
       <div className="flex gap-1.5">
@@ -172,7 +177,7 @@ export function TemplateFormSheet({ open, initial, childId, onClose }: Props) {
       </div>
 
       <p className="mt-3 text-xs text-cocoa/50">
-        修改只影响之后生成的任务，已生成任务按当时的设置计算
+        新建/启用模板当天立即生效；修改只影响之后生成的任务，已生成任务按当时的设置计算
       </p>
 
       <div className="mt-4 flex gap-3">

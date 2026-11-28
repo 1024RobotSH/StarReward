@@ -328,6 +328,34 @@ check('我的：关于星愿卡', mine.hasAbout)
 check('我的：生肖（虎）头像 SVG 插画渲染', mine.hasIllustratedAvatar)
 check('我的：资料卡无提示文字', mine.noEditHintText)
 
+// ===== 回归：任务管理新增模板 → 当天同步到首页（2026-11-28 修复） =====
+await evaluate(`[...document.querySelectorAll('button')].find((b) => b.innerText.includes('任务管理'))?.click()`)
+await sleep(1200)
+await evaluate(`[...document.querySelectorAll('button')].find((b) => b.innerText.trim() === '+ 新增')?.click()`)
+await sleep(600)
+await evaluate(`
+  (() => {
+    const input = document.querySelector('input[type=text]')
+    if (!input) return false
+    const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set
+    setter.call(input, '整理书架')
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    return true
+  })()
+`)
+await sleep(300)
+await evaluate(`[...document.querySelectorAll('button')].find((b) => b.innerText.trim() === '保存')?.click()`)
+await sleep(1200)
+const tmText = await evaluate(`(document.getElementById('root')?.innerText ?? '')`)
+check('任务管理：新增后列表显示「完成得 X 分钟」', tmText.includes('整理书架') && tmText.includes('完成得'))
+// 返回并切回首页验证同步
+await evaluate(`[...document.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === '返回')?.click()`)
+await sleep(800)
+await clickTab('首页')
+await sleep(1500)
+const homeSync = await evaluate(`(document.getElementById('root')?.innerText ?? '').includes('整理书架')`)
+check('修复：新建模板当天同步到首页', homeSync)
+
 console.log('运行时异常数:', runtimeErrors.length, runtimeErrors.slice(0, 3))
 const failed = results.filter((r) => !r.ok)
 console.log(failed.length === 0 ? '✅ PASS：设计稿关键要素全部生效' : `❌ FAIL：${failed.length} 项未通过`)

@@ -130,7 +130,7 @@ export type TemplateInput = {
   name: string
   category: string
   emoji: string
-  /** 任务奖励（分钟，1-3，完成时默认值，R18） */
+  /** 额外奖励（分钟，0-3，完成时默认值，R19） */
   rewardMinutes: number
   weekdays: number[]
   enabled: boolean
@@ -138,6 +138,63 @@ export type TemplateInput = {
 
 export async function listTemplates(childId: number): Promise<TaskTemplateRow[]> {
   return db.taskTemplates.where('childId').equals(childId).toArray()
+}
+
+/** 为单个模板生成指定日期的任务（幂等）：模板启用、星期匹配且无已有任务时生成 */
+async function ensureTaskForTemplateOnDate(
+  childId: number,
+  template: TaskTemplateRow,
+  date: string,
+): Promise<boolean> {
+  if (!template.enabled || template.id === undefined) return false
+  if (!template.weekdays.includes(mondayIndexOf(date))) return false
+  if (template.createdAt.slice(0, 10) > date) return false
+  const existing = await db.dailyTasks
+    .where('[childId+date+sourceTemplateId]')
+    .equals([childId, date, template.id])
+    .first()
+  if (existing) return false
+  const record = await ensureDailyRecord(childId, date)
+  const now = nowIso()
+  await db.dailyTasks.add({
+    childId,
+    dailyRecordId: record.id!,
+    date,
+    name: template.name,
+    category: template.category,
+    emoji: template.emoji,
+    rewardMinutesSnapshot: template.rewardMinutes,
+    status: 'pending',
+    completedExtraMinutes: null,
+    completedAt: null,
+    source: 'fixed',
+    sourceTemplateId: template.id,
+    createdAt: now,
+    updatedAt: now,
+    isBackfilled: false,
+  })
+  return true
+}
+
+/**
+ * 同步单个模板到今天（2026-11-28 修复）：
+ * 新建或启用的模板当天立即出现在首页；幂等，不会重复生成。
+ * 修改名称/奖励不影响已生成任务（快照，PRD 5.4）。
+ */
+export async function syncTemplateForToday(templateId: number): Promise<void> {
+  const template = await db.taskTemplates.get(templateId)
+  if (!template) return
+  const today = todayKey()
+  await db.transaction(
+    'rw',
+    db.dailyRecords,
+    db.dailyTasks,
+    db.dailySummaries,
+    async () => {
+      const added = await ensureTaskForTemplateOnDate(template.childId, template, today)
+      if (added) await recalculateDay(template.childId, today)
+    },
+  )
 }
 
 export async function createTemplate(childId: number, input: TemplateInput): Promise<number> {
@@ -150,6 +207,7 @@ export async function createTemplate(childId: number, input: TemplateInput): Pro
   }
   const id = (await db.taskTemplates.add(row))!
   await writeLog(childId, 'template_create', 'TaskTemplate', id, null, row)
+  await syncTemplateForToday(id)
   return id
 }
 
@@ -159,6 +217,8 @@ export async function updateTemplate(id: number, patch: Partial<TemplateInput>):
   const after = { ...before, ...patch, updatedAt: nowIso() }
   await db.taskTemplates.update(id, after)
   await writeLog(before.childId, 'template_update', 'TaskTemplate', id, before, after)
+  // 启用/调整星期的模板当天立即生效（幂等）
+  await syncTemplateForToday(id)
 }
 
 /** 删除模板不影响已生成的历史任务（快照，PRD 5.4） */

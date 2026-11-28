@@ -4,6 +4,7 @@ import { Card } from '../../components/common/Card'
 import { TemplateFormSheet } from '../../components/task/TemplateFormSheet'
 import { db } from '../../database/db'
 import type { TaskTemplateRow } from '../../database/schema'
+import { REWARD_RULES } from '../../engines/rewardEngine'
 import { listTemplates, updateTemplate } from '../../services/taskService'
 import { WEEKDAY_LABELS } from '../../utils/constants'
 
@@ -67,7 +68,10 @@ export function TemplateManager({ onBack }: { onBack: () => void }) {
                   )}
                 </span>
                 <span className="block text-xs text-cocoa/50">
-                  {weekdayText(template.weekdays)} · {template.category} · {template.rewardMinutes}分钟
+                  {weekdayText(template.weekdays)} · {template.category} · 完成得{' '}
+                  <b className="font-bold text-cocoa/80">
+                    {REWARD_RULES.baseTaskMinutes + template.rewardMinutes} 分钟
+                  </b>
                 </span>
               </span>
               <span className="text-cocoa/40">›</span>
@@ -95,7 +99,7 @@ export function TemplateManager({ onBack }: { onBack: () => void }) {
       </Card>
 
       <p className="mt-3 text-xs text-cocoa/50">
-        模板修改只影响之后生成的任务，已生成任务按当时的设置计算
+        新建或启用的模板会立即生成今天的任务；修改内容只影响之后生成的任务，已生成任务按当时的设置计算
       </p>
 
       <TemplateFormSheet

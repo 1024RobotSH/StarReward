@@ -13,8 +13,11 @@ import {
   setDayBonus,
   setDayStatus,
   setTaskStatus,
+  syncTemplateForToday,
   updateTemplate,
 } from '../src/services/taskService'
+import { mondayIndexOf } from '../src/utils/calendar'
+import { addDays, todayKey } from '../src/utils/dateKey'
 
 /**
  * 任务服务集成测试（fake-indexeddb，决议 R14）。
@@ -278,5 +281,72 @@ describe('当天整体奖励（R17/R19：0-5 分钟）', () => {
     await setDayBonus(childId, '2026-11-27', 5)
     const logs = await db.operationLogs.toArray()
     expect(logs.some((l) => l.action === 'day_bonus_set' && l.date === '2026-11-27')).toBe(true)
+  })
+})
+
+describe('新建/启用模板当天同步（2026-11-28 修复）', () => {
+  const today = todayKey()
+  const todayIdx = mondayIndexOf(today)
+
+  it('createTemplate 立即生成今天的任务（星期匹配）', async () => {
+    const childId = await makeChild(addDays(today, -1))
+    const templateId = await createTemplate(childId, {
+      name: '浇花',
+      category: '生活',
+      emoji: '🌱',
+      rewardMinutes: 1,
+      weekdays: [todayIdx],
+      enabled: true,
+    })
+    const tasks = await getTasksForDate(childId, today)
+    expect(tasks).toHaveLength(1)
+    expect(tasks[0].sourceTemplateId).toBe(templateId)
+    expect(tasks[0].rewardMinutesSnapshot).toBe(1)
+    expect(tasks[0].status).toBe('pending')
+    // 每日汇总同步更新
+    const summary = await db.dailySummaries
+      .where('[childId+date]')
+      .equals([childId, today])
+      .first()
+    expect(summary?.taskCount).toBe(1)
+  })
+
+  it('星期不匹配今天时不生成', async () => {
+    const childId = await makeChild(addDays(today, -1))
+    await createTemplate(childId, {
+      name: '浇花',
+      category: '生活',
+      emoji: '🌱',
+      rewardMinutes: 0,
+      weekdays: [(todayIdx + 1) % 7],
+      enabled: true,
+    })
+    expect(await getTasksForDate(childId, today)).toHaveLength(0)
+  })
+
+  it('updateTemplate 启用模板后立即生成今天的任务', async () => {
+    const childId = await makeChild(addDays(today, -1))
+    const templateId = await makeTemplate(childId, { weekdays: [todayIdx], enabled: false })
+    expect(await getTasksForDate(childId, today)).toHaveLength(0)
+    await updateTemplate(templateId, { enabled: true })
+    const tasks = await getTasksForDate(childId, today)
+    expect(tasks).toHaveLength(1)
+    expect(tasks[0].status).toBe('pending')
+  })
+
+  it('sync 幂等：重复调用不产生重复任务', async () => {
+    const childId = await makeChild(addDays(today, -1))
+    const templateId = await makeTemplate(childId, { weekdays: [todayIdx] })
+    await syncTemplateForToday(templateId)
+    await syncTemplateForToday(templateId)
+    expect(await getTasksForDate(childId, today)).toHaveLength(1)
+  })
+
+  it('停用模板不删除已生成的今天任务（快照，PRD 5.4）', async () => {
+    const childId = await makeChild(addDays(today, -1))
+    const templateId = await makeTemplate(childId, { weekdays: [todayIdx] })
+    await syncTemplateForToday(templateId)
+    await updateTemplate(templateId, { enabled: false })
+    expect(await getTasksForDate(childId, today)).toHaveLength(1)
   })
 })
