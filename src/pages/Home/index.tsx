@@ -1,16 +1,18 @@
-import dayjs from 'dayjs'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Card } from '../../components/common/Card'
 import { PinGateSheet } from '../../components/parent/PinGateSheet'
-import { ProgressBar } from '../../components/common/ProgressBar'
 import { Sheet } from '../../components/common/Sheet'
 import { TaskRewardSheet, type TaskRewardInfo } from '../../components/task/TaskRewardSheet'
+import { useChild } from '../../contexts/ChildProfileContext'
 import { db } from '../../database/db'
 import type { DailyTaskRow } from '../../database/schema'
 import { REWARD_RULES } from '../../engines/rewardEngine'
+import { usePinGate } from '../../hooks/usePinGate'
+import { HomeCommentSection } from './components/HomeCommentSection'
+import { HomeHero } from './components/HomeHero'
+import { HomeRewardBreakdown } from './components/HomeRewardBreakdown'
+import { HomeTaskList, type HomeTaskActions } from './components/HomeTaskList'
 import { getDailyComment, setParentComment, syncDailyComment } from '../../services/commentService'
-import { isPinGateActive } from '../../services/pinService'
 import { summarizeTasks } from '../../services/rewardService'
 import {
   confirmDailyStarRevocation,
@@ -29,18 +31,14 @@ import {
 import type { DayStatus } from '../../types'
 import { DAY_STATUS_META, WEEKDAY_LABELS } from '../../utils/constants'
 import { formatDateKey, todayKey } from '../../utils/dateKey'
+import dayjs from 'dayjs'
 
 /**
- * 首页：今日任务与奖励，数据来自 IndexedDB。
+ * 首页：编排 Hero / 任务列表 / 奖励拆解 / 成长鼓励四个子组件，
+ * 并托管所有 Sheet（撤销/临时任务/点评编辑/状态/当天奖励/奖励调整/PIN 门禁）的状态。
+ *
  * 奖励由 rewardEngine 从任务当前状态推导，不随点击次数累计（PRD 6.4）。
- * 布局依据 UI 优化设计稿 01：进度环 Hero、任务卡、三分类奖励 + 获星进度。
  */
-
-/** 完成时间显示（中国大陆时区，HH:mm） */
-function formatCompletedTime(iso?: string | null): string {
-  if (!iso) return ''
-  return dayjs.utc(iso).add(8, 'hour').format('HH:mm')
-}
 
 /** 日期键 → 「星期X」（周一为一周开始，R2） */
 function weekdayLabelOf(key: string): string {
@@ -49,29 +47,34 @@ function weekdayLabelOf(key: string): string {
 
 export function Home() {
   const today = useMemo(() => todayKey(), [])
-  const child = useLiveQuery(() => db.childProfiles.toCollection().first(), [])
+  const localChild = useLiveQuery(() => db.childProfiles.toCollection().first(), [])
+  // 优先从全局 Context 消费（减少 IndexedDB 查询），fallback 到本地查询
+  const contextChild = useChild()
+  const effectiveChild = contextChild ?? localChild
+
   const tasks = useLiveQuery(
-    () => (child ? getTasksForDate(child.id!, today) : undefined),
-    [child?.id, today],
+    () => (effectiveChild ? getTasksForDate(effectiveChild.id!, today) : undefined),
+    [effectiveChild?.id, today],
   )
   const record = useLiveQuery(
-    () => (child ? getRecordForDate(child.id!, today) : undefined),
-    [child?.id, today],
+    () => (effectiveChild ? getRecordForDate(effectiveChild.id!, today) : undefined),
+    [effectiveChild?.id, today],
   )
   const balance = useLiveQuery(
-    () => (child ? getStarBalance(child.id!) : undefined),
-    [child?.id],
+    () => (effectiveChild ? getStarBalance(effectiveChild.id!) : undefined),
+    [effectiveChild?.id],
   )
   const commentRow = useLiveQuery(
-    () => (child ? getDailyComment(child.id!, today) : undefined),
-    [child?.id, today],
+    () => (effectiveChild ? getDailyComment(effectiveChild.id!, today) : undefined),
+    [effectiveChild?.id, today],
   )
 
   // 自动点评持久化必须在 liveQuery 之外执行（写库）
   useEffect(() => {
-    if (child) void syncDailyComment(child.id!, today)
-  }, [child, today])
+    if (effectiveChild) void syncDailyComment(effectiveChild.id!, today)
+  }, [effectiveChild, today])
 
+  // ---- 状态 ----
   const [celebrate, setCelebrate] = useState(false)
   const [busy, setBusy] = useState(false)
   const [undoTask, setUndoTask] = useState<DailyTaskRow | null>(null)
@@ -81,34 +84,23 @@ export function Home() {
   const [commentSheetOpen, setCommentSheetOpen] = useState(false)
   const [tempName, setTempName] = useState('')
   const [commentText, setCommentText] = useState('')
-  const [gateOpen, setGateOpen] = useState(false)
   const [dayBonusSheetOpen, setDayBonusSheetOpen] = useState(false)
   const [dayBonusCorrection, setDayBonusCorrection] = useState<number | null>(null)
   const [rewardTask, setRewardTask] = useState<TaskRewardInfo | null>(null)
-  const pendingOp = useRef<(() => void) | null>(null)
   const pendingRewardRef = useRef<number | null>(null)
+  const { gateOpen: pinGateOpen, closeGate: closePinGate, requireParent, runPendingOp } = usePinGate()
 
-  /** 家长操作门禁：PIN 保护开启时需验证（关闭时仅确认弹窗保护，R25） */
-  const requireParent = (op: () => void) => {
-    if (isPinGateActive()) {
-      pendingOp.current = op
-      setGateOpen(true)
-      return
-    }
-    op()
-  }
-
+  // ---- 派生数据 ----
   const status = record?.dayStatus ?? 'normal'
   const result = tasks ? summarizeTasks(tasks, record?.dayBonusMinutes ?? 0) : null
   const displayComment = commentRow?.parentComment || commentRow?.autoComment || ''
   const statusMeta = DAY_STATUS_META[status]
-  const loading = !child || !tasks || !record || !result
 
-  const activeCount = tasks ? tasks.filter((task) => task.status !== 'cancelled').length : 0
+  const activeCount = tasks ? tasks.filter((t) => t.status !== 'cancelled').length : 0
   const completedCount = result?.completedCount ?? 0
-  /** Hero 进度环：完成 / 未取消任务数 */
-  const ringPercent = activeCount > 0 ? Math.round((completedCount / activeCount) * 100) : 0
   const minutesToStar = Math.max(0, 10 - (result?.totalMinutes ?? 0))
+
+  // ---- 业务操作 ----
 
   const openUndoSheet = (task: DailyTaskRow) => {
     setUndoImpact(null)
@@ -116,16 +108,27 @@ export function Home() {
     void previewUndoImpact(task.id!).then(setUndoImpact)
   }
 
-  /** 完成：直接完成（基础 2 分钟 + 任务默认奖励，R19，不弹窗） */
+  const openRewardSheet = (task: DailyTaskRow) => {
+    pendingRewardRef.current = task.id!
+    setRewardTask({
+      name: task.name,
+      emoji: task.emoji,
+      currentExtraMinutes: task.completedExtraMinutes ?? task.rewardMinutesSnapshot,
+    })
+  }
+
+  /** 触发获星庆祝动画 */
+  const triggerCelebrate = () => {
+    setCelebrate(true)
+    window.setTimeout(() => setCelebrate(false), 2200)
+  }
+
   const handleComplete = async (task: DailyTaskRow) => {
-    if (busy || !tasks) return
+    if (busy) return
     setBusy(true)
     try {
       const syncResult = await setTaskStatus(task.id!, 'done')
-      if (syncResult?.state === 'earned') {
-        setCelebrate(true)
-        window.setTimeout(() => setCelebrate(false), 2200)
-      }
+      if (syncResult?.state === 'earned') triggerCelebrate()
     } finally {
       setBusy(false)
     }
@@ -151,15 +154,6 @@ export function Home() {
     }
   }
 
-  const openRewardSheet = (task: DailyTaskRow) => {
-    pendingRewardRef.current = task.id!
-    setRewardTask({
-      name: task.name,
-      emoji: task.emoji,
-      currentExtraMinutes: task.completedExtraMinutes ?? task.rewardMinutesSnapshot,
-    })
-  }
-
   const confirmReward = async (extraMinutes: number) => {
     const taskId = pendingRewardRef.current
     if (taskId === null || busy) return
@@ -167,38 +161,30 @@ export function Home() {
     try {
       const syncResult = await setTaskStatus(taskId, 'done', extraMinutes)
       setRewardTask(null)
-      if (syncResult?.state === 'earned') {
-        setCelebrate(true)
-        window.setTimeout(() => setCelebrate(false), 2200)
-      }
+      if (syncResult?.state === 'earned') triggerCelebrate()
     } finally {
       setBusy(false)
     }
   }
 
   const handleSetDayBonus = async (minutes: number) => {
-    if (!child || busy) return
+    if (!effectiveChild || busy) return
     setBusy(true)
     try {
-      const syncResult = await setDayBonus(child.id!, today, minutes)
+      const syncResult = await setDayBonus(effectiveChild.id!, today, minutes)
       setDayBonusSheetOpen(false)
-      if (syncResult?.state === 'earned') {
-        setCelebrate(true)
-        window.setTimeout(() => setCelebrate(false), 2200)
-      }
-      if (syncResult?.needsConfirmation) {
-        setDayBonusCorrection(minutes)
-      }
+      if (syncResult?.state === 'earned') triggerCelebrate()
+      if (syncResult?.needsConfirmation) setDayBonusCorrection(minutes)
     } finally {
       setBusy(false)
     }
   }
 
   const confirmDayBonusCorrection = async () => {
-    if (!child) return
+    if (!effectiveChild) return
     setBusy(true)
     try {
-      await confirmDailyStarRevocation(child.id!, today)
+      await confirmDailyStarRevocation(effectiveChild.id!, today)
       setDayBonusCorrection(null)
     } finally {
       setBusy(false)
@@ -206,13 +192,12 @@ export function Home() {
   }
 
   const confirmUndo = async () => {
-    if (!undoTask || !child) return
+    if (!undoTask || !effectiveChild) return
     setBusy(true)
     try {
       const syncResult = await setTaskStatus(undoTask.id!, 'pending')
       if (syncResult?.needsConfirmation) {
-        // 星星已被使用，家长在弹窗中已确认修正（PRD 7.6）
-        await confirmDailyStarRevocation(child.id!, today)
+        await confirmDailyStarRevocation(effectiveChild.id!, today)
       }
       setUndoTask(null)
       setUndoImpact(null)
@@ -223,10 +208,10 @@ export function Home() {
 
   const handleAddTemp = async () => {
     const name = tempName.trim()
-    if (!name || !child || busy) return
+    if (!name || !effectiveChild || busy) return
     setBusy(true)
     try {
-      await addTempTask(child.id!, today, { name })
+      await addTempTask(effectiveChild.id!, today, { name })
       setTempName('')
       setTempSheetOpen(false)
     } finally {
@@ -235,10 +220,10 @@ export function Home() {
   }
 
   const handleStatusChange = async (nextStatus: DayStatus) => {
-    if (!child || busy) return
+    if (!effectiveChild || busy) return
     setBusy(true)
     try {
-      await setDayStatus(child.id!, today, nextStatus)
+      await setDayStatus(effectiveChild.id!, today, nextStatus)
       setStatusSheetOpen(false)
     } finally {
       setBusy(false)
@@ -251,311 +236,68 @@ export function Home() {
   }
 
   const saveComment = async () => {
-    if (!child || busy) return
+    if (!effectiveChild || busy) return
     setBusy(true)
     try {
-      await setParentComment(child.id!, today, commentText.trim())
+      await setParentComment(effectiveChild.id!, today, commentText.trim())
       setCommentSheetOpen(false)
     } finally {
       setBusy(false)
     }
   }
 
+  const taskActions: HomeTaskActions = {
+    busy,
+    onComplete: handleComplete,
+    onCancel: handleCancel,
+    onRestore: handleRestore,
+    onOpenRewardSheet: openRewardSheet,
+    onOpenUndo: openUndoSheet,
+    requireParent,
+    onAddTempClick: () => setTempSheetOpen(true),
+  }
+
   return (
     <div className="pb-32">
-      {/* 顶部区域：标题 + 日期 + 星星余额胶囊（设计稿 01） */}
-      <header className="px-5 pt-8 pb-3">
-        <div className="flex items-center justify-between">
-          <div>
-            <h1 className="text-2xl font-bold leading-tight tracking-tight">星愿 ✨</h1>
-            <p className="mt-1 text-xs text-muted">
-              {formatDateKey(today)} · {weekdayLabelOf(today)}
-            </p>
-          </div>
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-white px-3.5 py-1.5 text-sm font-bold shadow-[0_4px_12px_rgba(133,99,48,0.06)]">
-            ⭐ {balance ?? '…'}
-          </span>
-        </div>
-      </header>
+      {/* Hero（标题 + 星星余额 + 进度环 + 今日奖励 + 获星进度条） */}
+      <HomeHero
+        dateLabel={formatDateKey(today)}
+        weekdayLabel={weekdayLabelOf(today)}
+        balance={balance}
+        childName={effectiveChild?.name}
+        activeCount={activeCount}
+        completedCount={completedCount}
+        result={result}
+        minutesToStar={minutesToStar}
+        celebrate={celebrate}
+      />
 
       <main className="px-5">
-        {/* 今日进度 Hero（进度环 + 今日奖励大数字 + 全宽获星进度条） */}
-        <div className="rounded-[26px] border border-[#F7D98A] bg-gradient-to-br from-sun-soft via-sun to-sun p-3.5 shadow-[0_10px_22px_rgba(230,170,50,0.18)]">
-          <div className="flex items-center gap-3.5">
-            <div
-              className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full"
-              style={{
-                background: `conic-gradient(#ffffff 0 ${ringPercent}%, rgba(255,255,255,0.38) ${ringPercent}% 100%)`,
-              }}
-            >
-              <div className="flex h-[50px] w-[50px] flex-col items-center justify-center rounded-full bg-[#FFDA82]">
-                <b className="text-[17px] leading-none">
-                  {completedCount}/{activeCount}
-                </b>
-                <span className="mt-0.5 text-[10px] text-[#8A6412]">已完成</span>
-              </div>
-            </div>
-            <div className="min-w-0 flex-1">
-              <h3 className="truncate text-lg font-bold leading-tight">早上好，{child?.name}！</h3>
-              <p className="text-[13px] text-[#7A591C]">今天也要加油呀 🌞</p>
-            </div>
-            <div className="shrink-0 text-right">
-              <p className="text-[10px] font-bold text-[#7A591C]">今日奖励</p>
-              <p className="text-[26px] font-black leading-none text-[#5B3E12]">
-                {result?.totalMinutes ?? 0}
-                <span className="ml-0.5 text-xs font-bold">分钟</span>
-              </p>
-            </div>
-          </div>
-          {/* 全宽获星进度条 */}
-          <div className="mt-2.5 rounded-2xl bg-white/80 px-3 py-2">
-            <div className="flex items-center justify-between gap-2 text-[11px] font-bold text-[#7A591C]">
-              <span className={`truncate ${celebrate ? 'animate-pop' : ''}`}>
-                {result?.starEarned
-                  ? '🌟 已获得今日星星！'
-                  : activeCount > 0
-                    ? `再得 ${minutesToStar} 分钟，收获 ⭐`
-                    : '今天还没有任务，去「我的」添加吧'}
-              </span>
-              {activeCount > 0 && (
-                <span className="shrink-0 tabular-nums">{result?.totalMinutes ?? 0} / 10 分钟</span>
-              )}
-            </div>
-            <div className="mt-1">
-              <ProgressBar value={result?.totalMinutes ?? 0} max={10} />
-            </div>
-          </div>
-        </div>
+        {/* 今日任务列表 */}
+        <HomeTaskList
+          tasks={tasks}
+          completedCount={completedCount}
+          activeCount={activeCount}
+          statusLabel={statusMeta.label}
+          statusEmoji={statusMeta.emoji}
+          actions={taskActions}
+        />
 
-        {/* 今日任务区域 */}
-        <section className="mt-4">
-          <div className="mb-2 flex flex-wrap items-center justify-between gap-2 px-0.5">
-            <h2 className="text-lg font-bold">
-              今日任务
-              <span className="ml-2 text-xs font-normal text-muted">
-                {completedCount}/{activeCount} 已完成 · {statusMeta.emoji} {statusMeta.label}
-              </span>
-            </h2>
-          </div>
+        {/* 今日奖励（三分类：基础 / 任务 / 当天奖励） */}
+        <HomeRewardBreakdown
+          result={result}
+          statusLabel={statusMeta.label}
+          statusEmoji={statusMeta.emoji}
+          onOpenStatusSheet={() => setStatusSheetOpen(true)}
+          onOpenDayBonusSheet={() => requireParent(() => setDayBonusSheetOpen(true))}
+          onCelebrate={celebrate}
+        />
 
-          {loading ? (
-            <Card>
-              <p className="text-sm text-cocoa/50">加载中…</p>
-            </Card>
-          ) : (
-            <>
-              <div className="flex flex-col gap-2.5">
-                {tasks!.map((task) => {
-                  const cancelled = task.status === 'cancelled'
-                  const done = task.status === 'done'
-                  const minutes = done
-                    ? REWARD_RULES.baseTaskMinutes + (task.completedExtraMinutes ?? 0)
-                    : REWARD_RULES.baseTaskMinutes + task.rewardMinutesSnapshot
-                  return (
-                    <div
-                      key={task.id}
-                      className={`flex items-center gap-3 rounded-[20px] border p-3 shadow-[0_4px_12px_rgba(133,99,48,0.06)] transition-colors ${
-                        cancelled
-                          ? 'border-line bg-white/50 opacity-60'
-                          : done
-                            ? 'border-[#DFF2E7] bg-softgreen/60'
-                            : 'border-[#F5EADA] bg-white'
-                      }`}
-                    >
-                      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-softblue text-[22px]">
-                        {task.emoji}
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="flex items-center gap-1.5 text-base font-semibold leading-snug">
-                          <span className="truncate">{task.name}</span>
-                          {task.source === 'temp' && (
-                            <span className="shrink-0 rounded-md bg-softpink px-1.5 py-0.5 text-[10px] font-bold text-[#B95C42]">
-                              临时
-                            </span>
-                          )}
-                          {cancelled && (
-                            <span className="shrink-0 text-xs font-normal text-muted">已取消</span>
-                          )}
-                        </span>
-                        <span className="mt-0.5 block text-xs text-muted">
-                          {done
-                            ? `+${minutes} 分钟 · ${formatCompletedTime(task.completedAt)} 完成`
-                            : `+${minutes} 分钟 · 待完成`}
-                        </span>
-                      </span>
-                      {!done && !cancelled && (
-                        <span className="flex shrink-0 flex-col items-center gap-1">
-                          <button
-                            type="button"
-                            onClick={() => void handleComplete(task)}
-                            disabled={busy}
-                            className="rounded-full bg-sun px-4 py-2 text-[13px] font-extrabold text-[#5B3E12] shadow-[0_3px_0_#E3A52E] disabled:opacity-60"
-                          >
-                            完成 ✓
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => requireParent(() => void handleCancel(task))}
-                            disabled={busy}
-                            className="text-[10px] text-muted underline underline-offset-2"
-                          >
-                            取消任务
-                          </button>
-                        </span>
-                      )}
-                      {done && (
-                        <span className="flex shrink-0 flex-col items-center gap-1">
-                          <span className="flex h-7 w-7 items-center justify-center rounded-full bg-mint text-sm font-extrabold text-white">
-                            ✓
-                          </span>
-                          <span className="flex gap-2 text-[10px] text-muted">
-                            <button
-                              type="button"
-                              onClick={() => requireParent(() => openRewardSheet(task))}
-                              disabled={busy}
-                              className="underline underline-offset-2"
-                            >
-                              +奖励
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => requireParent(() => openUndoSheet(task))}
-                              disabled={busy}
-                              className="underline underline-offset-2"
-                            >
-                              撤销
-                            </button>
-                          </span>
-                        </span>
-                      )}
-                      {cancelled && (
-                        <button
-                          type="button"
-                          onClick={() => requireParent(() => void handleRestore(task))}
-                          disabled={busy}
-                          className="shrink-0 rounded-full border border-line bg-white px-4 py-2 text-xs font-bold text-cocoa/60 shadow-sm"
-                        >
-                          恢复
-                        </button>
-                      )}
-                    </div>
-                  )
-                })}
-                {tasks!.length === 0 && (
-                  <Card>
-                    <p className="text-sm text-cocoa/50">
-                      今天还没有任务。家长可以在「我的」→「任务管理」中添加任务哦。
-                    </p>
-                  </Card>
-                )}
-              </div>
-              <div className="mt-2 flex items-center justify-between px-0.5">
-                <p className="text-[11px] text-muted">撤销、取消与调整奖励需要家长确认</p>
-                <button
-                  type="button"
-                  onClick={() => setTempSheetOpen(true)}
-                  className="text-xs font-bold text-[#8A6412] underline underline-offset-2"
-                >
-                  ＋ 临时任务
-                </button>
-              </div>
-            </>
-          )}
-        </section>
-
-        {/* 今日奖励区域（三分类：基础 / 任务 / 当天奖励，R19）+ 获星进度 */}
-        <section className="mt-4">
-          <Card>
-            <div className="mb-2.5 flex items-center justify-between">
-              <h2 className="text-lg font-bold">今日奖励</h2>
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  onClick={() => setStatusSheetOpen(true)}
-                  className="rounded-full border border-line bg-white px-3 py-1.5 text-xs font-semibold shadow-sm"
-                >
-                  {statusMeta.emoji} {statusMeta.label}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => requireParent(() => setDayBonusSheetOpen(true))}
-                  className="rounded-full bg-sun px-3 py-1.5 text-xs font-bold text-[#5B3E12] shadow-sm"
-                >
-                  ⚡ 当天奖励
-                </button>
-              </div>
-            </div>
-            <div className="flex flex-col gap-2">
-              <div className="flex items-center gap-3 rounded-2xl bg-softblue px-3 py-2.5">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white text-lg">
-                  🏆
-                </span>
-                <span className="flex-1">
-                  <span className="block text-sm font-bold leading-tight">基础奖励</span>
-                  <span className="block text-xs text-muted">完成 2 项及以上 +5 分钟</span>
-                </span>
-                <span className="shrink-0 text-lg font-extrabold">
-                  {result?.baseBonusMinutes ?? 0}′
-                </span>
-              </div>
-              <div className="flex items-center gap-3 rounded-2xl bg-softgreen px-3 py-2.5">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white text-lg">
-                  ✅
-                </span>
-                <span className="flex-1">
-                  <span className="block text-sm font-bold leading-tight">任务时长</span>
-                  <span className="block text-xs text-muted">每项基础 2 分钟 + 任务奖励</span>
-                </span>
-                <span className="shrink-0 text-lg font-extrabold">{result?.taskMinutes ?? 0}′</span>
-              </div>
-              <div className="flex items-center gap-3 rounded-2xl bg-sun-soft px-3 py-2.5">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white text-lg">
-                  ⚡
-                </span>
-                <span className="flex-1">
-                  <span className="block text-sm font-bold leading-tight">当天奖励</span>
-                  <span className="block text-xs text-muted">表现优异额外奖励（最多 5 分钟）</span>
-                </span>
-                <span className="shrink-0 text-lg font-extrabold">
-                  {result?.dayBonusMinutes ?? 0}′
-                </span>
-              </div>
-            </div>
-            <div className="mt-3 flex items-center justify-between border-t border-line pt-3">
-              <span className="text-base font-bold">今日总奖励</span>
-              <span className="text-xl font-extrabold">{result?.totalMinutes ?? 0}分钟</span>
-            </div>
-            {result && result.starEarned === 1 && (
-              <p className={`mt-2 text-center text-base font-bold text-[#A8700C] ${celebrate ? 'animate-pop' : ''}`}>
-                🌟 恭喜获得一颗星星！
-              </p>
-            )}
-          </Card>
-        </section>
-
-        {/* 成长鼓励区域（自动点评 + 家长编辑，PRD 第十一章） */}
-        <section className="mt-4">
-          <Card>
-            <div className="mb-2 flex items-center justify-between">
-              <h2 className="text-lg font-bold">成长鼓励</h2>
-              <button
-                type="button"
-                onClick={openCommentEdit}
-                className="rounded-full border border-line bg-white px-3 py-1.5 text-xs font-semibold shadow-sm"
-              >
-                编辑点评
-              </button>
-            </div>
-            <div className="flex items-start gap-2.5">
-              <span className="text-xl">🌈</span>
-              <div>
-                <p className="text-sm leading-relaxed">{displayComment}</p>
-                <p className="mt-1 text-[10px] text-muted">自动点评 · 家长可编辑</p>
-              </div>
-            </div>
-          </Card>
-        </section>
+        {/* 成长鼓励（自动点评 + 家长编辑） */}
+        <HomeCommentSection displayComment={displayComment} onEdit={openCommentEdit} />
       </main>
+
+      {/* --- 所有 Sheet 保留在 Home 中（状态与 Sheet 强耦合） --- */}
 
       {/* 撤销完成确认（含星星影响预览，PRD 7.6） */}
       <Sheet open={undoTask !== null} title="撤销完成" onClose={() => setUndoTask(null)}>
@@ -628,7 +370,7 @@ export function Home() {
           type="button"
           onClick={() => void saveComment()}
           disabled={busy}
-          className="mt-4 w-full rounded-full bg-sun py-3 font-bold text-[#5B3E12] shadow-[0_3px_0_#E3A52E] disabled:opacity-60"
+          className="mt-4 w-full rounded-full bg-sun py-3 font-bold text-[#5B3E12] shadow-[0_3px_0_#E3A52E] disabled:opacity-50"
         >
           保存点评
         </button>
@@ -728,18 +470,10 @@ export function Home() {
 
       {/* 家长 PIN 门禁 */}
       <PinGateSheet
-        open={gateOpen}
+        open={pinGateOpen}
         title="家长确认"
-        onSuccess={() => {
-          setGateOpen(false)
-          const op = pendingOp.current
-          pendingOp.current = null
-          if (op) op()
-        }}
-        onClose={() => {
-          setGateOpen(false)
-          pendingOp.current = null
-        }}
+        onSuccess={runPendingOp}
+        onClose={closePinGate}
       />
     </div>
   )

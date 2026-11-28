@@ -206,7 +206,7 @@ export function Calendar() {
               <div className="mt-2 grid grid-cols-2 gap-2">
                 <div className="rounded-xl bg-[#FBF6ED] px-2 py-2 text-center">
                   <span className="block text-[10px] text-muted">完成率</span>
-                  <b className="text-lg leading-tight">
+                  <b className="text-xl leading-tight font-black text-coral">
                     {selectedDay.plannedCount > 0
                       ? `${Math.round((selectedDay.completedCount / selectedDay.plannedCount) * 100)}%`
                       : '—'}
@@ -214,7 +214,7 @@ export function Calendar() {
                 </div>
                 <div className="rounded-xl bg-[#FBF6ED] px-2 py-2 text-center">
                   <span className="block text-[10px] text-muted">任务奖励</span>
-                  <b className="text-lg leading-tight">{selectedDay.totalMinutes}′</b>
+                  <b className="text-xl leading-tight font-black text-mint">{selectedDay.totalMinutes}′</b>
                 </div>
               </div>
             </>

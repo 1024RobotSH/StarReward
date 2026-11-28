@@ -1,11 +1,12 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { Card } from '../../components/common/Card'
 import { PinGateSheet } from '../../components/parent/PinGateSheet'
 import { ProgressBar } from '../../components/common/ProgressBar'
 import { Sheet } from '../../components/common/Sheet'
 import { StarAdjustSheet } from '../../components/star/StarAdjustSheet'
 import { db } from '../../database/db'
+import { usePinGate } from '../../hooks/usePinGate'
 import { getActiveGift, listRedemptions, redeemGift } from '../../services/giftService'
 import { isPinGateActive, unlockParentSession, verifyPin } from '../../services/pinService'
 import { getStarBalance, listTransactions } from '../../services/starService'
@@ -52,18 +53,7 @@ export function Gifts() {
   const [busy, setBusy] = useState(false)
   const [celebrated, setCelebrated] = useState<{ name: string; emoji: string } | null>(null)
   const [adjustSheetOpen, setAdjustSheetOpen] = useState(false)
-  const [gateOpen, setGateOpen] = useState(false)
-  const pendingOp = useRef<(() => void) | null>(null)
-
-  /** 家长操作门禁：PIN 保护开启时需验证（关闭时仅确认弹窗保护，R25） */
-  const requireParent = (op: () => void) => {
-    if (isPinGateActive()) {
-      pendingOp.current = op
-      setGateOpen(true)
-      return
-    }
-    op()
-  }
+  const { gateOpen: pinGateOpen, closeGate: closePinGate, requireParent, runPendingOp } = usePinGate()
 
   const loading =
     !child || balance === undefined || redemptions === undefined || transactions === undefined
@@ -134,9 +124,9 @@ export function Gifts() {
       <div className="relative overflow-hidden rounded-[26px] border border-[#F8CF84] bg-gradient-to-br from-[#FFE59A] via-[#FFC95D] to-[#FFB26B] p-5 shadow-[0_12px_26px_rgba(230,165,55,0.22)]">
         <div className="absolute -top-16 -right-16 h-44 w-44 rounded-full bg-white/20" />
         <p className="text-xs font-bold text-[#7A591C]">当前星星余额</p>
-        <p className="mt-0.5 text-[52px] font-black leading-[1.1] text-white [text-shadow:0_2px_0_rgba(160,105,20,0.15)]">
-          {balance}
-          <small className="ml-1 text-[17px] font-bold">颗</small>
+        <p className="mt-1 leading-[1] text-white font-black [text-shadow:0_3px_0_rgba(160,105,20,0.35),0_4px_12px_rgba(120,70,10,0.25)]">
+          <span className="text-[64px]">{balance}</span>
+          <span className="ml-1 align-middle text-[20px] font-black text-[#5B3E12]/70">颗</span>
         </p>
         <p className="mt-1 text-[11px] text-[#7A591C]">
           累计获得 {totalEarned} · 已兑换 {totalSpent} · 跨月保留
@@ -343,18 +333,10 @@ export function Gifts() {
 
       {/* 家长 PIN 门禁 */}
       <PinGateSheet
-        open={gateOpen}
+        open={pinGateOpen}
         title="家长确认"
-        onSuccess={() => {
-          setGateOpen(false)
-          const op = pendingOp.current
-          pendingOp.current = null
-          if (op) op()
-        }}
-        onClose={() => {
-          setGateOpen(false)
-          pendingOp.current = null
-        }}
+        onSuccess={runPendingOp}
+        onClose={closePinGate}
       />
 
       {/* 兑换成功庆祝 */}

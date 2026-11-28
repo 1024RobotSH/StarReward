@@ -115,16 +115,16 @@ export function Growth() {
   const tiles =
     period === 'year'
       ? [
-          { label: '累计星星', value: `${yearStats?.totalStars ?? 0} 颗`, emoji: '⭐', main: true },
-          { label: '获星天数', value: `${yearStats?.starDays ?? 0} 天`, emoji: '🌟', bg: 'bg-softpink' },
-          { label: '正常学习日', value: `${yearStats?.normalDays ?? 0} 天`, emoji: '📗', bg: 'bg-softblue' },
-          { label: '最长连续', value: `${yearStats?.longestStreak ?? 0} 天`, emoji: '🔥', bg: 'bg-softgreen' },
+          { label: '累计星星', value: `${yearStats?.totalStars ?? 0} 颗`, emoji: '⭐', main: true, color: 'text-sun-deep' },
+          { label: '获星天数', value: `${yearStats?.starDays ?? 0} 天`, emoji: '🌟', bg: 'bg-softpink', color: 'text-coral' },
+          { label: '正常学习日', value: `${yearStats?.normalDays ?? 0} 天`, emoji: '📗', bg: 'bg-softblue', color: 'text-sky' },
+          { label: '最长连续', value: `${yearStats?.longestStreak ?? 0} 天`, emoji: '🔥', bg: 'bg-softgreen', color: 'text-mint' },
         ]
       : [
-          { label: '完成率', value: `${stats?.rate ?? 0}%`, emoji: '📈', main: true },
-          { label: '获得星星', value: `${stats?.stars ?? 0} 颗`, emoji: '⭐', bg: 'bg-softpink' },
-          { label: '奖励时长', value: `${stats?.totalMinutes ?? 0} 分钟`, emoji: '⏱️', bg: 'bg-softgreen' },
-          { label: '正常学习日', value: `${stats?.normalDays ?? 0} 天`, emoji: '📗', bg: 'bg-softblue' },
+          { label: '完成率', value: `${stats?.rate ?? 0}%`, emoji: '📈', main: true, color: 'text-coral' },
+          { label: '获得星星', value: `${stats?.stars ?? 0} 颗`, emoji: '⭐', bg: 'bg-softpink', color: 'text-sun-deep' },
+          { label: '奖励时长', value: `${stats?.totalMinutes ?? 0} 分钟`, emoji: '⏱️', bg: 'bg-softgreen', color: 'text-mint' },
+          { label: '正常学习日', value: `${stats?.normalDays ?? 0} 天`, emoji: '📗', bg: 'bg-softblue', color: 'text-sky' },
         ]
 
   /** 成长点评文案（正向激励，随周期变化） */
@@ -183,7 +183,7 @@ export function Growth() {
               <span>{tile.emoji}</span>
               {tile.label}
             </p>
-            <p className={`mt-1 text-2xl font-extrabold leading-tight ${tile.main ? 'text-[#5B3E12]' : ''}`}>
+            <p className={`mt-1 text-[26px] font-black leading-tight ${tile.color ?? ''}`}>
               {tile.value}
             </p>
           </Card>

@@ -5,8 +5,8 @@ import { PinGateSheet } from '../../components/parent/PinGateSheet'
 import { TaskRewardSheet, type TaskRewardInfo } from '../../components/task/TaskRewardSheet'
 import type { DailyTaskRow } from '../../database/schema'
 import { REWARD_RULES } from '../../engines/rewardEngine'
+import { usePinGate } from '../../hooks/usePinGate'
 import { getDailyComment, setParentComment, syncDailyComment } from '../../services/commentService'
-import { isPinGateActive } from '../../services/pinService'
 import { summarizeTasks } from '../../services/rewardService'
 import {
   confirmDailyStarRevocation,
@@ -67,22 +67,11 @@ export function DayDetailSheet({ childId, dateKey, onClose }: Props) {
   const [commentSheetOpen, setCommentSheetOpen] = useState(false)
   const [tempName, setTempName] = useState('')
   const [commentText, setCommentText] = useState('')
-  const [gateOpen, setGateOpen] = useState(false)
   const [dayBonusSheetOpen, setDayBonusSheetOpen] = useState(false)
   const [dayBonusCorrection, setDayBonusCorrection] = useState<number | null>(null)
   const [rewardTask, setRewardTask] = useState<TaskRewardInfo | null>(null)
-  const pendingOp = useRef<(() => void) | null>(null)
   const pendingRewardRef = useRef<number | null>(null)
-
-  /** 家长操作门禁：PIN 保护开启时需验证（关闭时仅确认弹窗保护，R25） */
-  const requireParent = (op: () => void) => {
-    if (isPinGateActive()) {
-      pendingOp.current = op
-      setGateOpen(true)
-      return
-    }
-    op()
-  }
+  const { gateOpen: pinGateOpen, closeGate: closePinGate, requireParent, runPendingOp } = usePinGate()
 
   const handleSetDayBonus = async (minutes: number) => {
     if (busy || childId === undefined || !dateKey) return
@@ -643,18 +632,10 @@ export function DayDetailSheet({ childId, dateKey, onClose }: Props) {
 
       {/* 家长 PIN 门禁（PRD 14.2） */}
       <PinGateSheet
-        open={gateOpen}
+        open={pinGateOpen}
         title="家长确认"
-        onSuccess={() => {
-          setGateOpen(false)
-          const op = pendingOp.current
-          pendingOp.current = null
-          if (op) op()
-        }}
-        onClose={() => {
-          setGateOpen(false)
-          pendingOp.current = null
-        }}
+        onSuccess={runPendingOp}
+        onClose={closePinGate}
       />
     </Sheet>
   )

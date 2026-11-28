@@ -2,6 +2,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
 import App from './App.tsx'
+import { ErrorBoundary } from './components/common/ErrorBoundary'
 
 // 兼容旧版 iOS Safari（15.4 以下没有 Object.hasOwn）
 if (typeof Object.hasOwn !== 'function') {
@@ -34,7 +35,9 @@ window.addEventListener('unhandledrejection', (event) => {
 try {
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
-      <App />
+      <ErrorBoundary>
+        <App />
+      </ErrorBoundary>
     </StrictMode>,
   )
 } catch (error) {
