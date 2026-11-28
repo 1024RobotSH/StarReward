@@ -202,6 +202,21 @@ export function Calendar() {
                   {selectedDay.totalMinutes} 分钟
                 </span>
               </div>
+              {/* 单日指标（去重方案：日统计折叠进日历日详情） */}
+              <div className="mt-2 grid grid-cols-2 gap-2">
+                <div className="rounded-xl bg-[#FBF6ED] px-2 py-2 text-center">
+                  <span className="block text-[10px] text-muted">完成率</span>
+                  <b className="text-lg leading-tight">
+                    {selectedDay.plannedCount > 0
+                      ? `${Math.round((selectedDay.completedCount / selectedDay.plannedCount) * 100)}%`
+                      : '—'}
+                  </b>
+                </div>
+                <div className="rounded-xl bg-[#FBF6ED] px-2 py-2 text-center">
+                  <span className="block text-[10px] text-muted">任务奖励</span>
+                  <b className="text-lg leading-tight">{selectedDay.totalMinutes}′</b>
+                </div>
+              </div>
             </>
           ) : (
             <p className="mt-2 text-xs text-muted">
@@ -213,7 +228,7 @@ export function Calendar() {
             onClick={() => setDetailOpen(true)}
             className="mt-2.5 w-full rounded-full border-[1.5px] border-sun bg-white py-2 text-[13px] font-bold text-[#8A6412]"
           >
-            查看当天详情 · 补录任务 →
+            查看任务明细 · 补录任务 →
           </button>
         </div>
       )}

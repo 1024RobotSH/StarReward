@@ -136,6 +136,94 @@ export async function getYearTrend(childId: number, year: string): Promise<YearP
   return points
 }
 
+export type YearStats = {
+  /** 年内获得星星总数（daily_earned 流水数，每天最多 1 颗） */
+  totalStars: number
+  /** 获星天数（每天最多 1 颗，与总颗数一致） */
+  starDays: number
+  /** 有任务的正常学习日天数 */
+  normalDays: number
+  /** 年内最长连续正常学习天数（特殊日跳过、无任务日中断） */
+  longestStreak: number
+  /** 已记录天数（有每日记录的天数） */
+  recordedDays: number
+  /** 补录任务次数 */
+  backfillCount: number
+  /** 年内兑换次数 */
+  redemptionCount: number
+  /** 今年第一颗星的日期（YYYY-MM-DD），无则 null */
+  firstStarDate: string | null
+}
+
+/** 年度统计（统计页「年」视图，去重方案 6.3） */
+export async function getYearStats(childId: number, year: string): Promise<YearStats> {
+  const today = todayKey()
+  const yearStart = `${year}-01-01`
+  const yearEnd = year === today.slice(0, 4) ? today : `${year}-12-31`
+  const [records, summaries, txs, redemptions, tasks] = await Promise.all([
+    db.dailyRecords
+      .where('[childId+date]')
+      .between([childId, yearStart], [childId, yearEnd], true, true)
+      .toArray(),
+    db.dailySummaries
+      .where('[childId+date]')
+      .between([childId, yearStart], [childId, yearEnd], true, true)
+      .toArray(),
+    db.starTransactions
+      .where('[childId+date]')
+      .between([childId, yearStart], [childId, yearEnd], true, true)
+      .toArray(),
+    db.giftRedemptions.where('childId').equals(childId).toArray(),
+    db.dailyTasks
+      .where('[childId+date]')
+      .between([childId, yearStart], [childId, yearEnd], true, true)
+      .toArray(),
+  ])
+  const recordMap = new Map(records.map((r) => [r.date, r]))
+  const summaryMap = new Map(summaries.map((s) => [s.date, s]))
+  let normalDays = 0
+  let longest = 0
+  let current = 0
+  for (const date of dateKeysBetween(yearStart, yearEnd)) {
+    const record = recordMap.get(date)
+    const planned = summaryMap.get(date)?.taskCount ?? 0
+    if (record && record.dayStatus === 'normal' && planned > 0) normalDays++
+    // 最长连续：特殊日跳过、无任务日中断（与 calcStreak 口径一致）
+    if ((record?.dayStatus ?? 'normal') !== 'normal') continue
+    if (planned === 0) {
+      current = 0
+      continue
+    }
+    current++
+    if (current > longest) longest = current
+  }
+  const earnedDates = txs.filter((t) => t.type === 'daily_earned').map((t) => t.date).sort()
+  return {
+    totalStars: earnedDates.length,
+    starDays: earnedDates.length,
+    normalDays,
+    longestStreak: longest,
+    recordedDays: records.length,
+    backfillCount: tasks.filter((t) => t.isBackfilled).length,
+    redemptionCount: redemptions.filter((r) => r.redeemedAt.slice(0, 4) === year).length,
+    firstStarDate: earnedDates.length > 0 ? earnedDates[0] : null,
+  }
+}
+
+/** 区间 [from, to] 内第一颗获星流水的日期，无则 null */
+export async function getFirstStarDate(
+  childId: number,
+  from: string,
+  to: string,
+): Promise<string | null> {
+  const txs = await db.starTransactions
+    .where('[childId+date]')
+    .between([childId, from], [childId, to], true, true)
+    .toArray()
+  const dates = txs.filter((t) => t.type === 'daily_earned').map((t) => t.date).sort()
+  return dates.length > 0 ? dates[0] : null
+}
+
 /** 某月补录任务数 */
 export async function getMonthBackfillCount(childId: number, monthKey: string): Promise<number> {
   const tasks = await db.dailyTasks

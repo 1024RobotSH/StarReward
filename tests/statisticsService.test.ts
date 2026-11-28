@@ -3,9 +3,11 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { db } from '../src/database/db'
 import { getDailyComment, setParentComment, syncDailyComment } from '../src/services/commentService'
 import {
+  getFirstStarDate,
   getMonthBackfillCount,
   getMonthOverview,
   getPeriodInputs,
+  getYearStats,
   getYearTrend,
 } from '../src/services/statisticsService'
 import { dateKeysBetween, weekRangeOf } from '../src/utils/calendar'
@@ -199,5 +201,63 @@ describe('年度趋势（PRD 10.4）', () => {
     expect(nov.stars).toBe(1)
     expect(nov.rate).toBe(100)
     expect(nov.minutes).toBe(11)
+  })
+})
+
+describe('年度统计与首星（统计页去重方案 6.3）', () => {
+  it('getYearStats 汇总累计星星/获星天数/正常学习日/最长连续', async () => {
+    const childId = await makeChild('2026-11-25')
+    await makeTemplate(childId, '任务A')
+    await makeTemplate(childId, '任务B')
+    await makeTemplate(childId, '任务C')
+    await ensureTasksThrough(childId, '2026-11-27')
+    const tasks = await db.dailyTasks
+      .where('[childId+date]')
+      .equals([childId, '2026-11-27'])
+      .toArray()
+    for (const task of tasks) await setTaskStatus(task.id!, 'done')
+    const stats = await getYearStats(childId, '2026')
+    expect(stats.totalStars).toBe(1)
+    expect(stats.starDays).toBe(1)
+    expect(stats.normalDays).toBe(2) // 11-26、11-27 均为有任务的正常学习日
+    expect(stats.longestStreak).toBe(2)
+    expect(stats.recordedDays).toBe(2)
+    expect(stats.firstStarDate).toBe('2026-11-27')
+    expect(stats.backfillCount).toBe(0)
+    expect(stats.redemptionCount).toBe(0)
+  })
+
+  it('getYearStats 统计补录次数与年内兑换', async () => {
+    const childId = await makeChild('2026-11-26')
+    await addTempTask(childId, '2026-11-20', { name: '补录浇花' })
+    await db.giftRedemptions.add({
+      childId,
+      giftId: 1,
+      giftNameSnapshot: '积木玩具',
+      starsSpent: 10,
+      redeemedAt: '2026-11-27T10:00:00.000Z',
+      status: 'confirmed',
+      note: '',
+      createdAt: '2026-11-27T10:00:00.000Z',
+    })
+    const stats = await getYearStats(childId, '2026')
+    expect(stats.backfillCount).toBe(1)
+    expect(stats.redemptionCount).toBe(1)
+  })
+
+  it('getFirstStarDate 返回区间内首颗获星日期，无星返回 null', async () => {
+    const childId = await makeChild('2026-11-26')
+    expect(await getFirstStarDate(childId, '2026-11-01', '2026-11-31')).toBeNull()
+    await makeTemplate(childId, '任务A')
+    await makeTemplate(childId, '任务B')
+    await makeTemplate(childId, '任务C')
+    await ensureTasksThrough(childId, '2026-11-27')
+    const tasks = await db.dailyTasks
+      .where('[childId+date]')
+      .equals([childId, '2026-11-27'])
+      .toArray()
+    for (const task of tasks) await setTaskStatus(task.id!, 'done')
+    expect(await getFirstStarDate(childId, '2026-11-01', '2026-11-31')).toBe('2026-11-27')
+    expect(await getFirstStarDate(childId, '2026-10-01', '2026-10-31')).toBeNull()
   })
 })

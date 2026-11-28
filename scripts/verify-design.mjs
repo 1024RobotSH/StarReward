@@ -205,8 +205,7 @@ const cal = await evaluate(`(() => {
   return {
     hasMonthStars: /本月 ⭐/.test(text),
     hasLegend: text.includes('补录') && text.includes('获星'),
-    hasDayCard: text.includes('查看当天详情'),
-    hasMinuteCell: /′/.test(text) || text.includes('分钟'),
+    hasDayCard: text.includes('查看任务明细'),
     todayHighlight: Boolean(todayEl),
   }
 })()`)
@@ -215,25 +214,70 @@ check('日历：图例胶囊（获星/补录）', cal.hasLegend)
 check('日历：选中日详情卡入口', cal.hasDayCard)
 check('日历：今日黄色高亮', cal.todayHighlight)
 
-// ===== 统计 =====
+const calDetail = await evaluate(`(() => {
+  const text = document.getElementById('root')?.innerText ?? ''
+  return {
+    hasRate: text.includes('完成率'),
+    hasReward: text.includes('任务奖励'),
+    hasDetailBtn: text.includes('查看任务明细'),
+  }
+})()`)
+check('日历：日详情含完成率/任务奖励指标', calDetail.hasRate && calDetail.hasReward)
+check('日历：任务明细入口', calDetail.hasDetailBtn)
+
+// ===== 统计（去重方案：周 / 月 / 年） =====
 await evaluate(`[...document.querySelectorAll('button')].find((b) => b.innerText.includes('统计'))?.click()`)
 await sleep(3000)
-const growth = await evaluate(`(() => {
+const growthWeek = await evaluate(`(() => {
   const text = document.getElementById('root')?.innerText ?? ''
-  const tiles = [...document.querySelectorAll('div')].filter(
-    (e) => /text-2xl/.test(e.className) && /font-extrabold/.test(e.className),
-  ).length
   return {
     hasTiles: ['完成率', '获得星星', '奖励时长', '正常学习日'].every((t) => text.includes(t)),
     hasStreak: text.includes('连续正常学习'),
-    hasYearBars: text.includes('年每月获得星星') && text.includes('今年累计'),
+    hasTrend: text.includes('每日完成趋势'),
+    hasYearChip: text.includes('今年 ⭐'),
     hasComment: text.includes('成长点评'),
+    noYearBarsInWeek: !text.includes('每月获得星星'),
+    noDaySeg: ![...document.querySelectorAll('button')].some((b) => b.innerText.trim() === '日'),
   }
 })()`)
-check('统计：四宫格指标', growth.hasTiles)
-check('统计：连续学习激励条', growth.hasStreak)
-check('统计：年度迷你条', growth.hasYearBars)
-check('统计：成长点评卡', growth.hasComment)
+check('统计·周：四宫格指标', growthWeek.hasTiles)
+check('统计·周：连续学习激励条', growthWeek.hasStreak)
+check('统计·周：每日完成趋势柱图', growthWeek.hasTrend)
+check('统计·周：顶部「今年 ⭐」胶囊', growthWeek.hasYearChip)
+check('统计·周：成长点评卡', growthWeek.hasComment)
+check('统计：年度星星图不在周视图', growthWeek.noYearBarsInWeek)
+check('统计：日视图已取消', growthWeek.noDaySeg)
+
+// 月视图
+await evaluate(`[...document.querySelectorAll('button')].find((b) => b.innerText.trim() === '月')?.click()`)
+await sleep(1500)
+const growthMonth = await evaluate(`(() => {
+  const text = document.getElementById('root')?.innerText ?? ''
+  return {
+    hasCategory: text.includes('任务分类统计'),
+    hasOverview: text.includes('本月兑换') && text.includes('历史补录'),
+    hasYearChip: text.includes('今年 ⭐'),
+    noYearBars: !text.includes('每月获得星星'),
+  }
+})()`)
+check('统计·月：任务分类统计', growthMonth.hasCategory)
+check('统计·月：兑换/余额/补录概览', growthMonth.hasOverview)
+check('统计·月：年度图已移出', growthMonth.noYearBars)
+
+// 年视图
+await evaluate(`[...document.querySelectorAll('button')].find((b) => b.innerText.trim() === '年')?.click()`)
+await sleep(1500)
+const growthYear = await evaluate(`(() => {
+  const text = document.getElementById('root')?.innerText ?? ''
+  return {
+    hasYearBars: text.includes('每月获得星星') && text.includes('今年累计'),
+    hasYearTiles: text.includes('累计星星') && text.includes('获星天数') && text.includes('最长连续'),
+    hasOverview: text.includes('已记录') && text.includes('兑换'),
+  }
+})()`)
+check('统计·年：12 月星星迷你条', growthYear.hasYearBars)
+check('统计·年：年度四指标', growthYear.hasYearTiles)
+check('统计·年：年度概览（已记录/补录/兑换）', growthYear.hasOverview)
 
 // ===== 礼物 =====
 await clickTab('礼物')
