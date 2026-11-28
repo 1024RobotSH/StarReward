@@ -124,9 +124,9 @@ export function Gifts() {
       <div className="relative overflow-hidden rounded-[26px] border border-[#F8CF84] bg-gradient-to-br from-[#FFE59A] via-[#FFC95D] to-[#FFB26B] p-5 shadow-[0_12px_26px_rgba(230,165,55,0.22)]">
         <div className="absolute -top-16 -right-16 h-44 w-44 rounded-full bg-white/20" />
         <p className="text-xs font-bold text-[#7A591C]">当前星星余额</p>
-        <p className="mt-1 leading-[1] text-white font-black [text-shadow:0_3px_0_rgba(160,105,20,0.35),0_4px_12px_rgba(120,70,10,0.25)]">
+        <p className="mt-1 leading-[1] font-black text-[#5B3E12] [text-shadow:0_2px_0_rgba(255,255,255,0.45),0_3px_10px_rgba(180,120,20,0.18)]">
           <span className="text-[64px]">{balance}</span>
-          <span className="ml-1 align-middle text-[20px] font-black text-[#5B3E12]/70">颗</span>
+          <span className="ml-1 align-middle text-[20px] font-black text-[#7A591C]">颗</span>
         </p>
         <p className="mt-1 text-[11px] text-[#7A591C]">
           累计获得 {totalEarned} · 已兑换 {totalSpent} · 跨月保留
