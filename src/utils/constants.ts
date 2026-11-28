@@ -7,7 +7,7 @@ export const APP_VERSION = '1.0.1'
 export const DAY_STATUS_META: Record<DayStatus, { label: string; emoji: string }> = {
   normal: { label: '正常学习日', emoji: '📚' },
   rest: { label: '休息日', emoji: '😴' },
-  sick: { label: '生病', emoji: '🩹' },
+  sick: { label: '生病', emoji: '🤒' },
   trip: { label: '外出/旅游', emoji: '✈️' },
   other: { label: '特殊情况', emoji: '📌' },
 }
@@ -18,11 +18,20 @@ export const WEEKDAY_LABELS = ['一', '二', '三', '四', '五', '六', '日']
 /** 任务分类 */
 export const TASK_CATEGORIES = ['生活', '学习', '习惯', '其他'] as const
 
-/** 任务 Emoji 备选 */
-export const TASK_EMOJIS = ['🛏️', '📚', '🧸', '🥣', '🎨', '🚿', '🪥', '🏃', '📝', '🧹', '🪴', '🎹']
+/**
+ * 任务 Emoji 备选。
+ * 兼容性约束：全部为 Emoji ≤ 12.0（2019 年）的经典码点，
+ * 旧版 iOS 均可正常显示（新版 🪥🪴 等码点会显示为方框）。
+ */
+export const TASK_EMOJIS = [
+  '🛏️', '📚', '🧸', '🥣', '🎨', '🚿',
+  '🧼', '🦷', '🏃', '🥋', '📝', '🧹',
+  '🌱', '🎹', '🧩', '⚽', '🏀', '🚲',
+  '🎻', '👕', '🧦', '🐕', '🎒', '💤',
+]
 
 /** 孩子头像备选 */
 export const CHILD_AVATARS = ['🦁', '🐰', '🐻', '🐼', '🦊', '🐨', '🐯', '🐶']
 
-/** 礼物 Emoji 备选 */
-export const GIFT_EMOJIS = ['🎁', '🧸', '📚', '🚲', '🎨', '🪀', '🧩', '🍰']
+/** 礼物 Emoji 备选（全部为 Emoji ≤ 12.0 经典码点，兼容旧版 iOS） */
+export const GIFT_EMOJIS = ['🎁', '🧸', '📚', '🚲', '🎨', '🎈', '🧩', '🍰', '🚂', '🛴', '🎮', '⚽']

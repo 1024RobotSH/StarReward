@@ -101,16 +101,13 @@ export function Settings() {
         <p className="mt-0.5 text-xs text-muted">孩子档案与家长设置</p>
       </header>
 
-      {/* 孩子信息 */}
+      {/* 孩子信息（点击整卡编辑昵称和头像） */}
       <Card>
         <button type="button" onClick={openProfileSheet} className="flex w-full items-center gap-3 text-left">
           <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-[20px] bg-gradient-to-br from-[#FFE1A8] to-[#FFC15E] text-[32px]">
             {child?.avatar ?? '🦁'}
           </span>
-          <span className="min-w-0 flex-1">
-            <b className="block text-lg leading-tight">{child?.name ?? '—'}</b>
-            <span className="block text-[11px] text-muted">点击编辑昵称和头像</span>
-          </span>
+          <b className="min-w-0 flex-1 truncate text-lg leading-tight">{child?.name ?? '—'}</b>
           <span className="text-muted">›</span>
         </button>
       </Card>
