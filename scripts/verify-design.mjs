@@ -321,6 +321,7 @@ const mine = await evaluate(`(() => {
     hasAbout: text.includes('关于星愿'),
     hasIllustratedAvatar: Boolean(document.querySelector('svg[aria-label="虎头像"]')),
     noEditHintText: !text.includes('点击编辑昵称和头像'),
+    hasProfileInfo: text.includes('生肖 · 虎') && text.includes('星星余额'),
   }
 })()`)
 check('我的：家长设置分区卡', mine.hasParentCard)
@@ -329,6 +330,7 @@ check('我的：备份状态卡（R9 移入）', mine.hasBackup)
 check('我的：关于星愿卡', mine.hasAbout)
 check('我的：生肖（虎）头像 SVG 插画渲染', mine.hasIllustratedAvatar)
 check('我的：资料卡无提示文字', mine.noEditHintText)
+check('我的：资料卡显示生肖与星星余额', mine.hasProfileInfo)
 
 // ===== 回归：任务管理新增模板 → 当天同步到首页（2026-11-28 修复） =====
 await evaluate(`[...document.querySelectorAll('button')].find((b) => b.innerText.includes('任务管理'))?.click()`)

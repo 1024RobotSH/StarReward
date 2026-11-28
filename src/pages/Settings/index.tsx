@@ -9,6 +9,7 @@ import { Sheet } from '../../components/common/Sheet'
 import { PinSettingsSheet } from '../../components/parent/PinSettingsSheet'
 import { db } from '../../database/db'
 import { useLocalStorage } from '../../hooks/useLocalStorage'
+import { getStarBalance } from '../../services/starService'
 import { updateChildProfile } from '../../services/taskService'
 import { APP_VERSION, CHILD_AVATARS, ZODIAC_NAMES } from '../../utils/constants'
 import { OperationLogsView } from './OperationLogsView'
@@ -48,6 +49,7 @@ export function Settings() {
   const [giftSheetOpen, setGiftSheetOpen] = useState(false)
 
   const child = useLiveQuery(() => db.childProfiles.toCollection().first(), [])
+  const balance = useLiveQuery(() => (child ? getStarBalance(child.id!) : undefined), [child?.id])
 
   // 备份状态（R9）：距上次备份超过 7 天时提示，可延后 7 天
   const [lastBackupAt, setLastBackupAt] = useLocalStorage('starReward.lastBackupAt', '')
@@ -102,12 +104,23 @@ export function Settings() {
         <p className="mt-0.5 text-xs text-muted">孩子档案与家长设置</p>
       </header>
 
-      {/* 孩子信息（点击整卡编辑昵称和头像） */}
+      {/* 孩子信息（点击整卡编辑昵称和头像）：头像 + 姓名/生肖 + 星星余额 */}
       <Card>
         <button type="button" onClick={openProfileSheet} className="flex w-full items-center gap-3 text-left">
-          <ChildAvatar emoji={child?.avatar ?? '🦁'} className="h-14 w-14" />
-          <b className="min-w-0 flex-1 truncate text-lg leading-tight">{child?.name ?? '—'}</b>
-          <span className="text-muted">›</span>
+          <ChildAvatar emoji={child?.avatar ?? '🐯'} className="h-14 w-14" />
+          <span className="min-w-0 flex-1">
+            <b className="block truncate text-lg leading-tight">{child?.name ?? '—'}</b>
+            {ZODIAC_NAMES[child?.avatar ?? ''] && (
+              <span className="mt-0.5 block text-[11px] text-muted">
+                生肖 · {ZODIAC_NAMES[child?.avatar ?? '']}
+              </span>
+            )}
+          </span>
+          <span className="shrink-0 rounded-xl bg-sun-soft px-2.5 py-1.5 text-center">
+            <span className="block text-[9px] font-bold leading-none text-[#8A6412]">星星余额</span>
+            <b className="mt-0.5 block text-sm leading-tight text-[#5B3E12]">⭐ {balance ?? '…'} 颗</b>
+          </span>
+          <span className="shrink-0 text-muted">›</span>
         </button>
       </Card>
 
