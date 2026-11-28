@@ -177,7 +177,7 @@ export function TemplateFormSheet({ open, initial, childId, onClose }: Props) {
       </div>
 
       <p className="mt-3 text-xs text-cocoa/50">
-        新建/启用模板当天立即生效；修改只影响之后生成的任务，已生成任务按当时的设置计算
+        保存后当天立即同步到首页（更新今天未完成的任务）；已完成与历史任务按当时的设置保留
       </p>
 
       <div className="mt-4 flex gap-3">

@@ -177,9 +177,11 @@ async function ensureTaskForTemplateOnDate(
 }
 
 /**
- * 同步单个模板到今天（2026-11-28 修复）：
- * 新建或启用的模板当天立即出现在首页；幂等，不会重复生成。
- * 修改名称/奖励不影响已生成任务（快照，PRD 5.4）。
+ * 同步单个模板到今天（R24/R27，2026-11-28 修复）：
+ * - 模板适用于今天且今天无该模板任务 → 生成任务；
+ * - 今天的**未完成**任务同步更新名称/图标/分类/奖励快照（首页即时刷新）；
+ * - 模板停用或星期不再包含今天 → 移除今天未完成的任务。
+ * - 今天已完成的任务与历史日期任务始终保留（快照，PRD 5.4）。
  */
 export async function syncTemplateForToday(templateId: number): Promise<void> {
   const template = await db.taskTemplates.get(templateId)
@@ -191,8 +193,40 @@ export async function syncTemplateForToday(templateId: number): Promise<void> {
     db.dailyTasks,
     db.dailySummaries,
     async () => {
-      const added = await ensureTaskForTemplateOnDate(template.childId, template, today)
-      if (added) await recalculateDay(template.childId, today)
+      const applies = template.enabled && template.weekdays.includes(mondayIndexOf(today))
+      const todayTasks = await db.dailyTasks
+        .where('[childId+date+sourceTemplateId]')
+        .equals([template.childId, today, templateId])
+        .toArray()
+      let changed = false
+      if (todayTasks.length === 0) {
+        if (applies) {
+          changed = await ensureTaskForTemplateOnDate(template.childId, template, today)
+        }
+      } else {
+        for (const task of todayTasks) {
+          if (task.status !== 'pending') continue // 已完成保留（快照）
+          if (!applies) {
+            await db.dailyTasks.delete(task.id!)
+            changed = true
+          } else if (
+            task.name !== template.name ||
+            task.category !== template.category ||
+            task.emoji !== template.emoji ||
+            task.rewardMinutesSnapshot !== template.rewardMinutes
+          ) {
+            await db.dailyTasks.update(task.id!, {
+              name: template.name,
+              category: template.category,
+              emoji: template.emoji,
+              rewardMinutesSnapshot: template.rewardMinutes,
+              updatedAt: nowIso(),
+            })
+            changed = true
+          }
+        }
+      }
+      if (changed) await recalculateDay(template.childId, today)
     },
   )
 }
@@ -217,7 +251,7 @@ export async function updateTemplate(id: number, patch: Partial<TemplateInput>):
   const after = { ...before, ...patch, updatedAt: nowIso() }
   await db.taskTemplates.update(id, after)
   await writeLog(before.childId, 'template_update', 'TaskTemplate', id, before, after)
-  // 启用/调整星期的模板当天立即生效（幂等）
+  // 修改/启用/停用/调整星期的模板当天立即同步到首页（R24/R27）
   await syncTemplateForToday(id)
 }
 

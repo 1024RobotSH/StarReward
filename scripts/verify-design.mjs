@@ -408,6 +408,52 @@ const homeAfterDelete = await evaluate(`(() => {
 })()`)
 check('修复：删除模板同步移除首页任务', homeAfterDelete.taskGone)
 
+// ===== 修改模板同步（R27） =====
+await clickTab('我的')
+await sleep(1000)
+await evaluate(`[...document.querySelectorAll('button')].find((b) => b.innerText.includes('任务管理'))?.click()`)
+await sleep(1000)
+await evaluate(`[...document.querySelectorAll('button')].find((b) => b.innerText.trim() === '+ 新增')?.click()`)
+await sleep(600)
+await evaluate(`
+  (() => {
+    const input = document.querySelector('input[type=text]')
+    if (!input) return false
+    const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set
+    setter.call(input, '浇花任务')
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    return true
+  })()
+`)
+await sleep(300)
+await evaluate(`[...document.querySelectorAll('button')].find((b) => b.innerText.trim() === '保存')?.click()`)
+await sleep(1200)
+// 打开该模板并改名
+await evaluate(`[...document.querySelectorAll('button')].find((b) => b.innerText.includes('浇花任务'))?.click()`)
+await sleep(600)
+await evaluate(`
+  (() => {
+    const input = document.querySelector('input[type=text]')
+    if (!input) return false
+    const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set
+    setter.call(input, '打扫卫生')
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    return true
+  })()
+`)
+await sleep(300)
+await evaluate(`[...document.querySelectorAll('button')].find((b) => b.innerText.trim() === '保存')?.click()`)
+await sleep(1200)
+await evaluate(`[...document.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === '返回')?.click()`)
+await sleep(800)
+await clickTab('首页')
+await sleep(1500)
+const renameSync = await evaluate(`(() => {
+  const text = document.getElementById('root')?.innerText ?? ''
+  return { renamed: text.includes('打扫卫生') && !text.includes('浇花任务') }
+})()`)
+check('修复：修改模板名称同步到首页', renameSync.renamed)
+
 console.log('运行时异常数:', runtimeErrors.length, runtimeErrors.slice(0, 3))
 const failed = results.filter((r) => !r.ok)
 console.log(failed.length === 0 ? '✅ PASS：设计稿关键要素全部生效' : `❌ FAIL：${failed.length} 项未通过`)

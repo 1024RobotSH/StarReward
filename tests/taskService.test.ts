@@ -342,12 +342,94 @@ describe('新建/启用模板当天同步（2026-11-28 修复）', () => {
     expect(await getTasksForDate(childId, today)).toHaveLength(1)
   })
 
-  it('停用模板不删除已生成的今天任务（快照，PRD 5.4）', async () => {
+  it('停用模板移除今天未完成的任务，保留已完成（R27）', async () => {
     const childId = await makeChild(addDays(today, -1))
     const templateId = await makeTemplate(childId, { weekdays: [todayIdx] })
     await syncTemplateForToday(templateId)
     await updateTemplate(templateId, { enabled: false })
+    expect(await getTasksForDate(childId, today)).toHaveLength(0)
+    // 已完成的保留
+    const templateB = await makeTemplate(childId, { weekdays: [todayIdx], name: '任务B' })
+    await syncTemplateForToday(templateB)
+    const [taskB] = await getTasksForDate(childId, today)
+    await setTaskStatus(taskB.id!, 'done')
+    await updateTemplate(templateB, { enabled: false })
+    const tasks = await getTasksForDate(childId, today)
+    expect(tasks).toHaveLength(1)
+    expect(tasks[0].status).toBe('done')
+  })
+})
+
+describe('修改模板当天同步（R27）', () => {
+  const today = todayKey()
+  const todayIdx = mondayIndexOf(today)
+
+  it('修改名称/图标/分类/奖励同步到今天的未完成任务', async () => {
+    const childId = await makeChild(addDays(today, -1))
+    const templateId = await makeTemplate(childId, {
+      weekdays: [todayIdx],
+      name: '整理床铺',
+      emoji: '🛏️',
+      category: '生活',
+      rewardMinutes: 0,
+    })
+    await syncTemplateForToday(templateId)
+    await updateTemplate(templateId, {
+      name: '学习',
+      emoji: '📚',
+      category: '学习',
+      rewardMinutes: 2,
+    })
+    const tasks = await getTasksForDate(childId, today)
+    expect(tasks).toHaveLength(1)
+    expect(tasks[0].name).toBe('学习')
+    expect(tasks[0].emoji).toBe('📚')
+    expect(tasks[0].category).toBe('学习')
+    expect(tasks[0].rewardMinutesSnapshot).toBe(2)
+    expect(tasks[0].status).toBe('pending')
+  })
+
+  it('修改已完成的任务不受影响（快照）', async () => {
+    const childId = await makeChild(addDays(today, -1))
+    const templateId = await makeTemplate(childId, { weekdays: [todayIdx], name: '整理床铺' })
+    await syncTemplateForToday(templateId)
+    const [task] = await getTasksForDate(childId, today)
+    await setTaskStatus(task.id!, 'done')
+    await updateTemplate(templateId, { name: '学习' })
+    const tasks = await getTasksForDate(childId, today)
+    expect(tasks[0].name).toBe('整理床铺') // 已完成任务保持原快照
+  })
+
+  it('调整星期移除今天后，今天的未完成任务被移除', async () => {
+    const childId = await makeChild(addDays(today, -1))
+    const templateId = await makeTemplate(childId, { weekdays: [todayIdx], name: '晨读' })
+    await syncTemplateForToday(templateId)
     expect(await getTasksForDate(childId, today)).toHaveLength(1)
+    await updateTemplate(templateId, { weekdays: [(todayIdx + 1) % 7] })
+    expect(await getTasksForDate(childId, today)).toHaveLength(0)
+  })
+
+  it('调整星期包含今天后，当天任务被生成', async () => {
+    const childId = await makeChild(addDays(today, -1))
+    const templateId = await makeTemplate(childId, {
+      weekdays: [(todayIdx + 1) % 7],
+      name: '晨读',
+    })
+    expect(await getTasksForDate(childId, today)).toHaveLength(0)
+    await updateTemplate(templateId, { weekdays: [todayIdx] })
+    const tasks = await getTasksForDate(childId, today)
+    expect(tasks).toHaveLength(1)
+    expect(tasks[0].name).toBe('晨读')
+  })
+
+  it('修改历史日期任务不受影响（快照）', async () => {
+    const childId = await makeChild('2026-11-25')
+    const templateId = await makeTemplate(childId, { name: '整理床铺' }) // 每天
+    await ensureTasksThrough(childId, '2026-11-27')
+    await updateTemplate(templateId, { name: '学习' })
+    const tasks = await getTasksForDate(childId, '2026-11-27')
+    expect(tasks).toHaveLength(1)
+    expect(tasks[0].name).toBe('整理床铺')
   })
 })
 
