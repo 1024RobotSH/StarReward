@@ -99,7 +99,7 @@ export function TemplateManager({ onBack }: { onBack: () => void }) {
       </Card>
 
       <p className="mt-3 text-xs text-cocoa/50">
-        新建或启用的模板会立即生成今天的任务；修改内容只影响之后生成的任务，已生成任务按当时的设置计算
+        新建/启用模板当天立即生成任务；删除模板同步移除今天未完成的任务；已完成与历史任务保留
       </p>
 
       <TemplateFormSheet

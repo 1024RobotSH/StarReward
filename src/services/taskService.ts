@@ -221,11 +221,37 @@ export async function updateTemplate(id: number, patch: Partial<TemplateInput>):
   await syncTemplateForToday(id)
 }
 
-/** 删除模板不影响已生成的历史任务（快照，PRD 5.4） */
+/**
+ * 删除模板（R26）：
+ * - 同步移除今天由该模板生成的**未完成**任务并重算当日汇总（首页立即同步消失）。
+ * - 已完成任务与历史日期任务保留（快照，PRD 5.4，避免改动已发生的历史与奖励）。
+ */
 export async function deleteTemplate(id: number): Promise<void> {
   const before = await db.taskTemplates.get(id)
   if (!before) return
-  await db.taskTemplates.delete(id)
+  const today = todayKey()
+  await db.transaction(
+    'rw',
+    db.taskTemplates,
+    db.dailyTasks,
+    db.dailyRecords,
+    db.dailySummaries,
+    async () => {
+      let removed = false
+      const todayTasks = await db.dailyTasks
+        .where('[childId+date+sourceTemplateId]')
+        .equals([before.childId, today, id])
+        .toArray()
+      for (const task of todayTasks) {
+        if (task.status === 'pending') {
+          await db.dailyTasks.delete(task.id!)
+          removed = true
+        }
+      }
+      await db.taskTemplates.delete(id)
+      if (removed) await recalculateDay(before.childId, today)
+    },
+  )
   await writeLog(before.childId, 'template_delete', 'TaskTemplate', id, before, null)
 }
 

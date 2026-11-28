@@ -350,3 +350,50 @@ describe('新建/启用模板当天同步（2026-11-28 修复）', () => {
     expect(await getTasksForDate(childId, today)).toHaveLength(1)
   })
 })
+
+describe('删除模板当天同步（R26）', () => {
+  const today = todayKey()
+  const todayIdx = mondayIndexOf(today)
+
+  it('删除模板同步移除今天的未完成任务并重算汇总', async () => {
+    const childId = await makeChild(addDays(today, -1))
+    const templateId = await makeTemplate(childId, { weekdays: [todayIdx] })
+    await syncTemplateForToday(templateId)
+    expect(await getTasksForDate(childId, today)).toHaveLength(1)
+    await deleteTemplate(templateId)
+    expect(await getTasksForDate(childId, today)).toHaveLength(0)
+    const summary = await db.dailySummaries
+      .where('[childId+date]')
+      .equals([childId, today])
+      .first()
+    expect(summary?.taskCount ?? 0).toBe(0)
+  })
+
+  it('删除模板保留今天已完成的任务（快照）', async () => {
+    const childId = await makeChild(addDays(today, -1))
+    const templateId = await makeTemplate(childId, { weekdays: [todayIdx] })
+    await syncTemplateForToday(templateId)
+    const [task] = await getTasksForDate(childId, today)
+    await setTaskStatus(task.id!, 'done')
+    await deleteTemplate(templateId)
+    const tasks = await getTasksForDate(childId, today)
+    expect(tasks).toHaveLength(1)
+    expect(tasks[0].status).toBe('done')
+  })
+
+  it('删除模板保留历史日期任务（快照）', async () => {
+    const childId = await makeChild('2026-11-25')
+    const templateId = await makeTemplate(childId) // 每天
+    await ensureTasksThrough(childId, '2026-11-27')
+    await deleteTemplate(templateId)
+    expect(await getTasksForDate(childId, '2026-11-27')).toHaveLength(1)
+  })
+
+  it('删除模板写入操作日志', async () => {
+    const childId = await makeChild(addDays(today, -1))
+    const templateId = await makeTemplate(childId, { weekdays: [todayIdx] })
+    await deleteTemplate(templateId)
+    const logs = await db.operationLogs.toArray()
+    expect(logs.some((l) => l.action === 'template_delete')).toBe(true)
+  })
+})

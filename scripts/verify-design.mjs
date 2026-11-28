@@ -387,6 +387,27 @@ await sleep(1500)
 const homeSync = await evaluate(`(document.getElementById('root')?.innerText ?? '').includes('整理书架')`)
 check('修复：新建模板当天同步到首页', homeSync)
 
+// 删除同步：回到任务管理 → 打开模板 → 删除 → 首页任务消失
+await clickTab('我的')
+await sleep(1000)
+await evaluate(`[...document.querySelectorAll('button')].find((b) => b.innerText.includes('任务管理'))?.click()`)
+await sleep(1000)
+await evaluate(`[...document.querySelectorAll('button')].find((b) => b.innerText.includes('整理书架'))?.click()`)
+await sleep(600)
+await evaluate(`[...document.querySelectorAll('button')].find((b) => b.innerText.includes('删除模板'))?.click()`)
+await sleep(400)
+await evaluate(`[...document.querySelectorAll('button')].find((b) => b.innerText.includes('再次点击确认删除'))?.click()`)
+await sleep(1000)
+await evaluate(`[...document.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === '返回')?.click()`)
+await sleep(800)
+await clickTab('首页')
+await sleep(1500)
+const homeAfterDelete = await evaluate(`(() => {
+  const text = document.getElementById('root')?.innerText ?? ''
+  return { taskGone: !text.includes('整理书架'), tempStill: text.includes('给花浇水') }
+})()`)
+check('修复：删除模板同步移除首页任务', homeAfterDelete.taskGone)
+
 console.log('运行时异常数:', runtimeErrors.length, runtimeErrors.slice(0, 3))
 const failed = results.filter((r) => !r.ok)
 console.log(failed.length === 0 ? '✅ PASS：设计稿关键要素全部生效' : `❌ FAIL：${failed.length} 项未通过`)

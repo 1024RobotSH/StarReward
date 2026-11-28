@@ -25,6 +25,10 @@ export default defineConfig({
 
       workbox: {
         cleanupOutdatedCaches: true,
+        // 不预缓存 index.html：导航请求走网络优先（NetworkFirst），
+        // 保证已安装 PWA 每次打开都拿到最新入口页并加载新哈希资源，
+        // 避免旧 Service Worker 一直供应旧版本代码（2026-11-28 修复）。
+        globPatterns: ['**/*.{js,css,png,svg,ico,woff2,json}'],
       },
 
       manifest: {
