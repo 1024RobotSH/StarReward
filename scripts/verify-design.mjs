@@ -193,11 +193,13 @@ const homeAfter = await evaluate(`(() => {
   const text = document.getElementById('root')?.innerText ?? ''
   return {
     hasTask: text.includes('给花浇水'),
-    hasProgress: text.includes('就能获得今天的星星'),
+    hasProgress: text.includes('收获 ⭐') && text.includes('今日奖励'),
+    hasHeroMinutes: text.includes('/ 10 分钟'),
   }
 })()`)
 check('首页：临时任务添加成功', added && typed && added2 && homeAfter.hasTask)
 check('首页：获星进度提示（有任务未获星）', homeAfter.hasProgress)
+check('首页：Hero 显示今日奖励大数字', homeAfter.hasHeroMinutes)
 check('首页：三分类奖励文案', home.hasThreeCategories)
 check('首页：备份横幅已移出', home.backupBannerGone)
 

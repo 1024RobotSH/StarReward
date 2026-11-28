@@ -110,16 +110,6 @@ export function Home() {
   const ringPercent = activeCount > 0 ? Math.round((completedCount / activeCount) * 100) : 0
   const minutesToStar = Math.max(0, 10 - (result?.totalMinutes ?? 0))
 
-  const heroChip = result?.starEarned
-    ? '🌟 今天获得 1 颗星星！'
-    : activeCount === 0
-      ? '今天还没有任务，去「我的」添加吧'
-      : completedCount === 0
-        ? '完成 2 项任务，获得基础奖励 +5 分钟'
-        : minutesToStar > 0
-          ? `再得 ${minutesToStar} 分钟，收获 ⭐`
-          : '再完成 1 项任务，收获 ⭐'
-
   const openUndoSheet = (task: DailyTaskRow) => {
     setUndoImpact(null)
     setUndoTask(task)
@@ -289,31 +279,51 @@ export function Home() {
       </header>
 
       <main className="px-5">
-        {/* 今日进度 Hero（进度环 + 获星提示） */}
-        <div className="flex items-center gap-3.5 rounded-[26px] border border-[#F7D98A] bg-gradient-to-br from-sun-soft via-sun to-sun p-3.5 shadow-[0_10px_22px_rgba(230,170,50,0.18)]">
-          <div
-            className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full"
-            style={{
-              background: `conic-gradient(#ffffff 0 ${ringPercent}%, rgba(255,255,255,0.38) ${ringPercent}% 100%)`,
-            }}
-          >
-            <div className="flex h-[50px] w-[50px] flex-col items-center justify-center rounded-full bg-[#FFDA82]">
-              <b className="text-[17px] leading-none">
-                {completedCount}/{activeCount}
-              </b>
-              <span className="mt-0.5 text-[10px] text-[#8A6412]">已完成</span>
+        {/* 今日进度 Hero（进度环 + 今日奖励大数字 + 全宽获星进度条） */}
+        <div className="rounded-[26px] border border-[#F7D98A] bg-gradient-to-br from-sun-soft via-sun to-sun p-3.5 shadow-[0_10px_22px_rgba(230,170,50,0.18)]">
+          <div className="flex items-center gap-3.5">
+            <div
+              className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full"
+              style={{
+                background: `conic-gradient(#ffffff 0 ${ringPercent}%, rgba(255,255,255,0.38) ${ringPercent}% 100%)`,
+              }}
+            >
+              <div className="flex h-[50px] w-[50px] flex-col items-center justify-center rounded-full bg-[#FFDA82]">
+                <b className="text-[17px] leading-none">
+                  {completedCount}/{activeCount}
+                </b>
+                <span className="mt-0.5 text-[10px] text-[#8A6412]">已完成</span>
+              </div>
+            </div>
+            <div className="min-w-0 flex-1">
+              <h3 className="truncate text-lg font-bold leading-tight">早上好，{child?.name}！</h3>
+              <p className="text-[13px] text-[#7A591C]">今天也要加油呀 🌞</p>
+            </div>
+            <div className="shrink-0 text-right">
+              <p className="text-[10px] font-bold text-[#7A591C]">今日奖励</p>
+              <p className="text-[26px] font-black leading-none text-[#5B3E12]">
+                {result?.totalMinutes ?? 0}
+                <span className="ml-0.5 text-xs font-bold">分钟</span>
+              </p>
             </div>
           </div>
-          <div className="min-w-0">
-            <h3 className="text-lg font-bold">早上好，{child?.name}！</h3>
-            <p className="text-[13px] text-[#7A591C]">今天也要加油呀 🌞</p>
-            <span
-              className={`mt-1.5 inline-block rounded-full bg-white px-2.5 py-1 text-[11px] font-bold text-[#9A6A12] ${
-                celebrate ? 'animate-pop' : ''
-              }`}
-            >
-              {heroChip}
-            </span>
+          {/* 全宽获星进度条 */}
+          <div className="mt-2.5 rounded-2xl bg-white/80 px-3 py-2">
+            <div className="flex items-center justify-between gap-2 text-[11px] font-bold text-[#7A591C]">
+              <span className={`truncate ${celebrate ? 'animate-pop' : ''}`}>
+                {result?.starEarned
+                  ? '🌟 已获得今日星星！'
+                  : activeCount > 0
+                    ? `再得 ${minutesToStar} 分钟，收获 ⭐`
+                    : '今天还没有任务，去「我的」添加吧'}
+              </span>
+              {activeCount > 0 && (
+                <span className="shrink-0 tabular-nums">{result?.totalMinutes ?? 0} / 10 分钟</span>
+              )}
+            </div>
+            <div className="mt-1">
+              <ProgressBar value={result?.totalMinutes ?? 0} max={10} />
+            </div>
           </div>
         </div>
 
@@ -515,18 +525,11 @@ export function Home() {
               <span className="text-base font-bold">今日总奖励</span>
               <span className="text-xl font-extrabold">{result?.totalMinutes ?? 0}分钟</span>
             </div>
-            {result && result.starEarned === 1 ? (
+            {result && result.starEarned === 1 && (
               <p className={`mt-2 text-center text-base font-bold text-[#A8700C] ${celebrate ? 'animate-pop' : ''}`}>
                 🌟 恭喜获得一颗星星！
               </p>
-            ) : activeCount > 0 ? (
-              <div className="mt-2.5">
-                <p className="mb-1.5 text-center text-xs text-cocoa/70">
-                  🌟 再得 <b>{minutesToStar} 分钟</b>，就能获得今天的星星
-                </p>
-                <ProgressBar value={result?.totalMinutes ?? 0} max={10} />
-              </div>
-            ) : null}
+            )}
           </Card>
         </section>
 
