@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>星愿 · App 图标优化稿</title>
+<style>
+:root{--ink:#4A3826;--muted:#8E7D68;--yellow:#FFC94A;--deep:#F2A93B;--soft:#FFF1C9;--line:#F1E6D5;--mint:#79D3AE;--coral:#FF8A6B}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;background:#F6F1E8;color:var(--ink);line-height:1.55}
+.page{max-width:1320px;margin:0 auto;padding:44px 32px 80px}
+.eyebrow{font-size:12px;font-weight:800;letter-spacing:2px;color:#8A6412;background:var(--soft);padding:6px 14px;border-radius:99px}
+h1{font-size:36px;margin:10px 0 8px}
+.lead{font-size:15px;color:#7E6F5C;max-width:840px}
+.sec{display:flex;align-items:center;gap:10px;font-size:21px;margin:38px 0 16px}
+.sec .bar{width:5px;height:22px;border-radius:3px;background:var(--yellow)}
+.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.card{background:#fff;border:1px solid var(--line);border-radius:18px;padding:18px;box-shadow:0 4px 12px rgba(133,99,48,.06)}
+.card .n{font-size:11px;font-weight:800;color:var(--coral);background:#FFE7DF;padding:3px 9px;border-radius:8px;display:inline-block;margin-bottom:9px}
+.card h3{font-size:16px;margin-bottom:6px}
+.card p{font-size:13px;color:#7E6F5C}
+.card b{background:var(--soft);padding:0 3px;border-radius:3px;color:var(--ink)}
+
+.compare{display:grid;grid-template-columns:repeat(3,1fr);gap:24px;justify-content:center}
+.item{display:flex;flex-direction:column;align-items:center}
+.item>h3{font-size:17px;margin-bottom:4px}
+.item>.tag{font-size:11px;color:var(--muted);margin-bottom:12px}
+.phone{width:300px;height:600px;border:7px solid #302B25;border-radius:40px;overflow:hidden;position:relative;box-shadow:0 18px 36px rgba(70,50,25,.18)}
+.wallpaper{position:absolute;inset:0;background:linear-gradient(160deg,#77AEE8 0%,#5B96D6 45%,#9A82C8 100%)}
+.wallpaper:after{content:"";position:absolute;width:360px;height:360px;border-radius:50%;background:rgba(255,255,255,.12);right:-140px;top:-120px}
+.status{position:absolute;top:12px;left:22px;right:22px;display:flex;justify-content:space-between;color:#fff;font-size:11px;font-weight:700;z-index:3}
+.icon-wrap{position:absolute;left:50%;top:96px;transform:translateX(-50%);width:132px;height:132px;border-radius:23%;overflow:hidden;box-shadow:0 10px 20px rgba(30,50,80,.22)}
+.icon-wrap svg,.icon-wrap .before-art{width:100%;height:100%;display:block}
+.before-art{background:#FFF9E8;display:flex;align-items:center;justify-content:center}
+.app-name{position:absolute;left:0;right:0;top:246px;text-align:center;color:#fff;font-size:20px;font-weight:600;text-shadow:0 1px 3px rgba(0,0,0,.25)}
+.dots{position:absolute;left:0;right:0;bottom:26px;text-align:center;color:#fff;font-size:16px;letter-spacing:8px}
+.dock{position:absolute;left:16px;right:16px;bottom:52px;height:54px;border-radius:18px;background:rgba(255,255,255,.22);backdrop-filter:blur(6px)}
+.notes{margin-top:12px;width:300px;background:#fff;border:1px solid var(--line);border-radius:15px;padding:12px 14px}
+.notes h4{font-size:12px;color:#8A6412;margin-bottom:6px}
+.notes ul{list-style:none;display:flex;flex-direction:column;gap:4px}
+.notes li{font-size:11px;color:#7E6F5C;padding-left:13px;position:relative}
+.notes li:before{content:"•";position:absolute;left:2px;color:var(--yellow);font-weight:900}
+
+.table{width:100%;border-collapse:collapse;background:#fff;border-radius:18px;overflow:hidden;box-shadow:0 4px 12px rgba(133,99,48,.06);font-size:13px}
+.table th,.table td{padding:11px 14px;text-align:left;border-bottom:1px solid var(--line)}
+.table th{background:#FFF6E4;color:#7A591C;font-size:12px}
+.table tr:last-child td{border-bottom:none}
+.table td:first-child{font-weight:700}
+.code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px;background:#FBF6ED;padding:2px 6px;border-radius:5px}
+.tip{margin-top:16px;background:#E3F7EE;border:1px solid #CDEEDF;border-radius:16px;padding:14px 16px;font-size:13px;color:#337D5D}
+.foot{margin-top:34px;text-align:center;font-size:12px;color:var(--muted)}
+@media(max-width:1040px){.compare{grid-template-columns:300px}.cards{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="page">
+  <span class="eyebrow">STAR REWARD HOUSE · APP ICON</span>
+  <h1>星愿 · App 图标优化稿</h1>
+  <p class="lead">星星 + 笑脸的方向很对，孩子一眼能联想到"奖励"和"开心"。需要改的主要是小尺寸识别度、双圆角和五官比例。下面给出两版可直接导入 Figma 的 1024 × 1024 方形资产。</p>
+
+  <div class="sec"><span class="bar"></span>一、需要修改的地方</div>
+  <div class="cards">
+    <div class="card"><span class="n">01 对比度</span><h3>黄星糊在奶油底上</h3><p>浅黄星 + 浅奶油底对比太弱，缩到 60px 后边缘发虚。建议给星星加一圈<b>深一号描边或下方投影</b>，不改主色也能"浮"出来。</p></div>
+    <div class="card"><span class="n">02 五官</span><h3>眼睛和嘴太小</h3><p>当前五官在桌面预览能看清，上主屏后几乎变成两个点。眼睛半径建议 ≥ 图标宽的 2.4%，嘴角线宽 ≥ 2%，用<b>暖棕 #7A591C</b> 代替纯黑。</p></div>
+    <div class="card"><span class="n">03 技术坑</span><h3>不要自带圆角</h3><p>iOS 会自动套超椭圆遮罩。素材若自己画了圆角，会出现<b>双圆角 / 白边</b>。应交付满幅方形背景，让系统裁切。</p></div>
+    <div class="card"><span class="n">04 记忆点</span><h3>缺少"愿望"暗示</h3><p>可加一颗小闪光，呼应"星愿"和奖励机制；只需一个，别塞任务清单或文字，小图标越简越好。</p></div>
+    <div class="card"><span class="n">05 品牌一致</span><h3>颜色对齐 Token</h3><p>星星用主黄 <code class="code">#FFC94A</code>，阴影/描边 <code class="code">#E5A11F</code>，背景 <code class="code">#FFF9F0 → #FFF1C9</code>，脸用暖棕，与 App 内配色统一。</p></div>
+    <div class="card"><span class="n">06 名称</span><h3>"星愿"不用改</h3><p>两个字短、好念、识别快，白色文字在蓝色壁纸上也清楚。保持现状即可。</p></div>
+  </div>
+
+  <div class="sec"><span class="bar"></span>二、主屏实际尺寸对比</div>
+  <div class="compare">
+
+    <!-- 现状复刻 -->
+    <div class="item">
+      <h3>现状</h3><div class="tag">浅黄星 + 小五官 + 自带圆角</div>
+      <div class="phone"><div class="wallpaper"></div>
+        <div class="status"><span>9:41</span><span>▮▮▮ ◕ ▰</span></div>
+        <div class="icon-wrap"><div class="before-art">
+          <svg viewBox="0 0 1024 1024" width="100%" height="100%">
+            <path d="M512,190 L594,397 L816,411 L645,553 L700,769 L512,650 L324,769 L379,553 L208,411 L430,397 Z" fill="#FFD35E"/>
+            <circle cx="440" cy="510" r="16" fill="#5B4A2E"/><circle cx="584" cy="510" r="16" fill="#5B4A2E"/>
+            <path d="M450,586 Q512,636 574,586" fill="none" stroke="#5B4A2E" stroke-width="12" stroke-linecap="round"/>
+          </svg>
+        </div></div>
+        <div class="app-name">星愿</div><div class="dock"></div><div class="dots">● ○ ○</div>
+      </div>
+      <div class="notes"><h4>问题</h4><ul><li>星星与背景几乎同明度，边缘发虚</li><li>五官缩小后辨识度低</li><li>素材自带圆角，可能与系统遮罩冲突</li></ul></div>
+    </div>
+
+    <!-- 优化 A -->
+    <div class="item">
+      <h3>优化 A · 保留奶油底（推荐）</h3><div class="tag">只改星星质感与五官，风格延续</div>
+      <div class="phone"><div class="wallpaper"></div>
+        <div class="status"><span>9:41</span><span>▮▮▮ ◕ ▰</span></div>
+        <div class="icon-wrap">
+          <svg viewBox="0 0 1024 1024" width="100%" height="100%">
+            <defs>
+              <linearGradient id="aBg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFFDF6"/><stop offset=".55" stop-color="#FFF9E8"/><stop offset="1" stop-color="#FFF1C9"/></linearGradient>
+              <radialGradient id="aGlow" cx=".5" cy=".46" r=".5"><stop offset="0" stop-color="#fff" stop-opacity=".75"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+              <path id="aStar" d="M512,190 L594,397 L816,411 L645,553 L700,769 L512,650 L324,769 L379,553 L208,411 L430,397 Z"/>
+            </defs>
+            <rect width="1024" height="1024" fill="url(#aBg)"/><circle cx="512" cy="470" r="370" fill="url(#aGlow)"/>
+            <use href="#aStar" transform="translate(0 20)" fill="#E5A11F" opacity=".55"/>
+            <use href="#aStar" fill="#FFC94A" stroke="#E9A321" stroke-width="8" stroke-opacity=".55" stroke-linejoin="round"/>
+            <circle cx="430" cy="500" r="25" fill="#7A591C"/><circle cx="594" cy="500" r="25" fill="#7A591C"/>
+            <path d="M430,585 Q512,660 594,585" fill="none" stroke="#7A591C" stroke-width="22" stroke-linecap="round"/>
+            <path d="M760,230 L772,262 L804,274 L772,286 L760,318 L748,286 L716,274 L748,262 Z" fill="#E9A321" opacity=".85"/>
+            <circle cx="248" cy="330" r="9" fill="#E9A321" opacity=".55"/>
+          </svg>
+        </div>
+        <div class="app-name">星愿</div><div class="dock"></div><div class="dots">● ○ ○</div>
+      </div>
+      <div class="notes"><h4>改了什么</h4><ul><li>星星加深色投影 + 细描边，边缘清晰</li><li>五官放大、微笑加粗，60px 仍可读</li><li>加一颗小闪光，呼应"愿望"</li></ul></div>
+    </div>
+
+    <!-- 优化 B -->
+    <div class="item">
+      <h3>优化 B · 珊瑚橙底（备选）</h3><div class="tag">对比更强，更醒目</div>
+      <div class="phone"><div class="wallpaper"></div>
+        <div class="status"><span>9:41</span><span>▮▮▮ ◕ ▰</span></div>
+        <div class="icon-wrap">
+          <svg viewBox="0 0 1024 1024" width="100%" height="100%">
+            <defs>
+              <linearGradient id="bBg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFAE86"/><stop offset=".55" stop-color="#FF9270"/><stop offset="1" stop-color="#FF7A59"/></linearGradient>
+              <radialGradient id="bGlow" cx=".42" cy=".32" r=".6"><stop offset="0" stop-color="#fff" stop-opacity=".28"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+              <path id="bStar" d="M512,190 L594,397 L816,411 L645,553 L700,769 L512,650 L324,769 L379,553 L208,411 L430,397 Z"/>
+            </defs>
+            <rect width="1024" height="1024" fill="url(#bBg)"/><circle cx="430" cy="360" r="420" fill="url(#bGlow)"/>
+            <use href="#bStar" transform="translate(0 20)" fill="#D96749" opacity=".45"/>
+            <use href="#bStar" fill="#FFF9E8" stroke="#FFE4B8" stroke-width="6" stroke-opacity=".7" stroke-linejoin="round"/>
+            <circle cx="430" cy="500" r="25" fill="#7A4636"/><circle cx="594" cy="500" r="25" fill="#7A4636"/>
+            <path d="M430,585 Q512,660 594,585" fill="none" stroke="#7A4636" stroke-width="22" stroke-linecap="round"/>
+            <path d="M760,230 L772,262 L804,274 L772,286 L760,318 L748,286 L716,274 L748,262 Z" fill="#FFF1C9" opacity=".9"/>
+            <circle cx="248" cy="330" r="9" fill="#FFF1C9" opacity=".7"/>
+          </svg>
+        </div>
+        <div class="app-name">星愿</div><div class="dock"></div><div class="dots">● ○ ○</div>
+      </div>
+      <div class="notes"><h4>适用边界</h4><ul><li>用品牌珊瑚橙，主屏上一眼就能找到</li><li>与 App 内奶油底反差较大，需接受风格跳变</li><li>适合作为"更醒目"备选，不是默认推荐</li></ul></div>
+    </div>
+
+  </div>
+
+  <div class="sec"><span class="bar"></span>三、导出尺寸清单</div>
+  <table class="table">
+    <tr><th>用途</th><th>尺寸</th><th>说明</th></tr>
+    <tr><td>Figma 主画布 / App Store</td><td>1024 × 1024</td><td>满幅方形，不要圆角，不要透明边距</td></tr>
+    <tr><td>iPhone 主屏 @3x</td><td>180 × 180</td><td><code class="code">apple-touch-icon.png</code>，PWA 必配</td></tr>
+    <tr><td>iPhone 主屏 @2x</td><td>120 × 120</td><td>旧机型兼容</td></tr>
+    <tr><td>iPad 主屏</td><td>167 × 167</td><td><code class="code">apple-touch-icon-167.png</code></td></tr>
+    <tr><td>PWA maskable</td><td>512 × 512</td><td>Android 自适应图标，主体保持在中央 80% 安全区</td></tr>
+    <tr><td>PWA any / favicon</td><td>192 / 512</td><td><code class="code">manifest.json</code> 中声明</td></tr>
+  </table>
+  <div class="tip">💡 <b>还能更好：</b>在 Figma 里把星星、五官、闪光分别建成独立矢量图层，主画布命名为 <code class="code">AppIcon / 1024 / A</code>。导出时 iOS 只给方形 PNG，系统自己加圆角；不要导出带圆角的图，否则主屏会出现白边。</div>
+  <div class="foot">星愿 App 图标优化稿 · 与 PRD V1.4 及现有设计 Token 一致</div>
+</div>
+</body>
+</html>
