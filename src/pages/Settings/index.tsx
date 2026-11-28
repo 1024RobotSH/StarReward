@@ -9,6 +9,7 @@ import { Sheet } from '../../components/common/Sheet'
 import { PinSettingsSheet } from '../../components/parent/PinSettingsSheet'
 import { db } from '../../database/db'
 import { useLocalStorage } from '../../hooks/useLocalStorage'
+import { hasPin, isPinEnabled } from '../../services/pinService'
 import { getStarBalance } from '../../services/starService'
 import { updateChildProfile } from '../../services/taskService'
 import { APP_VERSION, CHILD_AVATARS, ZODIAC_NAMES } from '../../utils/constants'
@@ -47,6 +48,7 @@ export function Settings() {
   const [backupSheetOpen, setBackupSheetOpen] = useState(false)
   const [csvSheetOpen, setCsvSheetOpen] = useState(false)
   const [giftSheetOpen, setGiftSheetOpen] = useState(false)
+  const [pinActive, setPinActive] = useState(() => isPinEnabled() && hasPin())
 
   const child = useLiveQuery(() => db.childProfiles.toCollection().first(), [])
   const balance = useLiveQuery(() => (child ? getStarBalance(child.id!) : undefined), [child?.id])
@@ -131,11 +133,15 @@ export function Settings() {
         </span>
         <div className="flex-1">
           <b className="block text-[15px] leading-tight">家长设置</b>
-          <p className="text-[11px] text-[#726992]">任务 · 奖励 · 礼物 · 数据管理</p>
+          <p className="text-[11px] text-[#726992]">
+            任务 · 奖励 · 礼物 · 数据管理{!pinActive && '（保护未开启）'}
+          </p>
         </div>
-        <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-bold whitespace-nowrap text-[#6C5EA8]">
-          需 PIN
-        </span>
+        {pinActive && (
+          <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-bold whitespace-nowrap text-[#6C5EA8]">
+            需 PIN
+          </span>
+        )}
       </div>
 
       {/* 功能菜单 */}
@@ -151,7 +157,7 @@ export function Settings() {
               {item.emoji}
             </span>
             <b className="flex-1 text-sm">{item.label}</b>
-            {item.lock && (
+            {item.lock && pinActive && (
               <span className="rounded-md bg-lav-soft px-1.5 py-0.5 text-[10px] font-bold text-[#9C8AB0]">
                 需 PIN
               </span>
@@ -246,7 +252,10 @@ export function Settings() {
       <PinSettingsSheet
         open={pinSheetOpen}
         childId={child?.id}
-        onClose={() => setPinSheetOpen(false)}
+        onClose={() => {
+          setPinSheetOpen(false)
+          setPinActive(isPinEnabled() && hasPin())
+        }}
       />
 
       {/* 数据备份与恢复 */}

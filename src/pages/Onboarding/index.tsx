@@ -1,13 +1,13 @@
 import { useState } from 'react'
 import { ChildAvatar } from '../../components/avatar/ChildAvatar'
-import { setPin as savePin } from '../../services/pinService'
+import { setPin as savePin, setPinEnabled as savePinEnabled } from '../../services/pinService'
 import type { ChildProfile } from '../../types'
 import { CHILD_AVATARS, ZODIAC_NAMES } from '../../utils/constants'
 
 /**
- * 首次启动引导（补充决议 R8）：
- * 欢迎 → 孩子信息 → 家长 PIN（可跳过）→ 示例任务模板（可跳过）→ 礼物目标（可跳过）→ 首页。
- * 完成后由 App 调用 seedOnboarding 落库（孩子档案 + 选中模板）；PIN 为演示输入，Phase 5 真实实现。
+ * 首次启动引导（补充决议 R8 / R25）：
+ * 欢迎 → 孩子信息 → 家长 PIN（开关控制，默认关闭）→ 示例任务模板（可跳过）→ 礼物目标（可跳过）→ 首页。
+ * 完成后由 App 调用 seedOnboarding 落库（孩子档案 + 选中模板）。
  */
 
 type Props = {
@@ -29,11 +29,13 @@ export function Onboarding({ onDone }: Props) {
   const [name, setName] = useState('小星星')
   const [avatar, setAvatar] = useState('🐯')
   const [pin, setPin] = useState('')
+  const [pinEnabled, setPinEnabled] = useState(false)
   const [selectedTemplates, setSelectedTemplates] = useState([true, true, true])
   const [giftName, setGiftName] = useState('积木玩具')
   const [targetStars, setTargetStars] = useState('30')
 
   const isLast = step === STEPS.length - 1
+  const pinStepInvalid = step === 2 && pinEnabled && !/^\d{4}$/.test(pin)
 
   const finish = () => {
     try {
@@ -48,9 +50,12 @@ export function Onboarding({ onDone }: Props) {
     } catch {
       // 忽略写入失败
     }
-    // 在引导中设置 PIN 时立即生效（加盐哈希保存）
-    if (pin.length === 4) {
+    // PIN 保护开关（R25：默认关闭；开启时保存 PIN）
+    if (pinEnabled && pin.length === 4) {
       void savePin(pin)
+      savePinEnabled(true)
+    } else {
+      savePinEnabled(false)
     }
     onDone(
       { name: name.trim() || '小星星', avatar },
@@ -66,6 +71,7 @@ export function Onboarding({ onDone }: Props) {
       finish()
       return
     }
+    if (pinStepInvalid) return
     setStep((s) => s + 1)
   }
 
@@ -128,23 +134,52 @@ export function Onboarding({ onDone }: Props) {
         )}
 
         {step === 2 && (
-          <div className="w-full text-center">
-            <p className="text-5xl">🔒</p>
-            <h2 className="mt-3 text-xl font-bold">设置家长 PIN</h2>
-            <p className="mt-2 text-sm text-cocoa/60">
-              PIN 用于保护家长设置、礼物兑换和历史记录修改
+          <div className="w-full">
+            <p className="text-center text-5xl">🔒</p>
+            <h2 className="mt-3 text-center text-xl font-bold">家长 PIN（可选）</h2>
+            <p className="mt-2 text-center text-sm text-cocoa/60">
+              默认不开启；开启后进入「我的」、兑换礼物等
               <br />
-              可跳过，之后可在家长设置中设置或修改
+              家长操作需要验证 PIN
             </p>
-            <input
-              type="password"
-              inputMode="numeric"
-              maxLength={4}
-              value={pin}
-              onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))}
-              placeholder="4 位数字"
-              className="mt-4 w-40 rounded-2xl bg-white px-4 py-3 text-center text-2xl tracking-[0.5em] text-cocoa shadow-sm outline-none placeholder:text-base placeholder:tracking-normal placeholder:text-cocoa/40"
-            />
+            <div className="mt-4 flex items-center justify-between gap-3 rounded-2xl bg-white px-4 py-3 shadow-sm">
+              <span>
+                <b className="block text-sm">启用家长 PIN 保护</b>
+                <span className="block text-xs text-cocoa/50">家长手机不给孩子操作时可保持关闭</span>
+              </span>
+              <button
+                type="button"
+                onClick={() => setPinEnabled((v) => !v)}
+                className={`h-7 w-12 shrink-0 rounded-full transition-colors ${
+                  pinEnabled ? 'bg-sun' : 'bg-cocoa/20'
+                }`}
+                aria-pressed={pinEnabled}
+              >
+                <span
+                  className={`block h-5 w-5 translate-y-1 rounded-full bg-white shadow transition-transform ${
+                    pinEnabled ? 'translate-x-6' : 'translate-x-1'
+                  }`}
+                />
+              </button>
+            </div>
+            {pinEnabled && (
+              <>
+                <input
+                  type="password"
+                  inputMode="numeric"
+                  maxLength={4}
+                  value={pin}
+                  onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))}
+                  placeholder="4 位数字 PIN"
+                  className="mt-3 w-full rounded-2xl bg-white px-4 py-3 text-center text-2xl tracking-[0.5em] text-cocoa shadow-sm outline-none placeholder:text-base placeholder:tracking-normal placeholder:text-cocoa/40"
+                />
+                {pinStepInvalid && (
+                  <p className="mt-2 text-center text-xs text-rose-600">
+                    开启保护需先输入 4 位数字 PIN，或关闭开关跳过
+                  </p>
+                )}
+              </>
+            )}
           </div>
         )}
 
@@ -221,7 +256,8 @@ export function Onboarding({ onDone }: Props) {
         <button
           type="button"
           onClick={next}
-          className="flex-1 rounded-2xl bg-sun py-3.5 font-bold text-cocoa shadow"
+          disabled={pinStepInvalid}
+          className="flex-1 rounded-2xl bg-sun py-3.5 font-bold text-cocoa shadow disabled:opacity-50"
         >
           {PRIMARY_LABELS[step]}
         </button>

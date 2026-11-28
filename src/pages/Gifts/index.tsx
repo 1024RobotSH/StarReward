@@ -7,7 +7,7 @@ import { Sheet } from '../../components/common/Sheet'
 import { StarAdjustSheet } from '../../components/star/StarAdjustSheet'
 import { db } from '../../database/db'
 import { getActiveGift, listRedemptions, redeemGift } from '../../services/giftService'
-import { hasPin, isParentUnlocked, unlockParentSession, verifyPin } from '../../services/pinService'
+import { isPinGateActive, unlockParentSession, verifyPin } from '../../services/pinService'
 import { getStarBalance, listTransactions } from '../../services/starService'
 
 /**
@@ -55,9 +55,9 @@ export function Gifts() {
   const [gateOpen, setGateOpen] = useState(false)
   const pendingOp = useRef<(() => void) | null>(null)
 
-  /** 家长操作门禁：设置家长 PIN 后需验证（未设置时仅确认弹窗保护） */
+  /** 家长操作门禁：PIN 保护开启时需验证（关闭时仅确认弹窗保护，R25） */
   const requireParent = (op: () => void) => {
-    if (hasPin() && !isParentUnlocked()) {
+    if (isPinGateActive()) {
       pendingOp.current = op
       setGateOpen(true)
       return
@@ -76,7 +76,7 @@ export function Gifts() {
   const openRedeemSheet = () => {
     setRedeemError('')
     setRedeemPin('')
-    setNeedsPin(hasPin() && !isParentUnlocked())
+    setNeedsPin(isPinGateActive())
     setRedeemSheetOpen(true)
   }
 

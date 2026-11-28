@@ -3,9 +3,12 @@ import {
   clearPin,
   hasPin,
   isParentUnlocked,
+  isPinEnabled,
+  isPinGateActive,
   isValidPinFormat,
   lockParentSession,
   setPin,
+  setPinEnabled,
   unlockParentSession,
   verifyPin,
 } from '../src/services/pinService'
@@ -94,5 +97,52 @@ describe('家长模式会话（R6：10 分钟无操作自动失效）', () => {
     unlockParentSession()
     await clearPin()
     expect(isParentUnlocked()).toBe(false)
+  })
+})
+
+describe('PIN 保护开关（R25：默认关闭）', () => {
+  it('默认关闭：未设置开关时保护不生效', () => {
+    expect(isPinEnabled()).toBe(false)
+    expect(isPinGateActive()).toBe(false)
+  })
+
+  it('已设置 PIN 但开关关闭时，门禁不生效', async () => {
+    await setPin('1234')
+    expect(hasPin()).toBe(true)
+    expect(isPinGateActive()).toBe(false) // 开关默认关闭
+  })
+
+  it('开启开关后门禁生效，验证通过后 10 分钟内免验证', async () => {
+    await setPin('1234')
+    setPinEnabled(true)
+    expect(isPinEnabled()).toBe(true)
+    expect(isPinGateActive()).toBe(true)
+    unlockParentSession()
+    expect(isPinGateActive()).toBe(false)
+  })
+
+  it('关闭开关保留已保存的 PIN，重新开启立即生效', async () => {
+    await setPin('1234')
+    setPinEnabled(true)
+    expect(isPinGateActive()).toBe(true)
+    setPinEnabled(false)
+    expect(isPinEnabled()).toBe(false)
+    expect(hasPin()).toBe(true) // PIN 保留
+    setPinEnabled(true)
+    expect(isPinGateActive()).toBe(true) // 立即生效
+  })
+
+  it('开关开启但未设置 PIN 时，门禁不拦截（引导家长先设置）', () => {
+    setPinEnabled(true)
+    expect(isPinEnabled()).toBe(true)
+    expect(isPinGateActive()).toBe(false) // 无 PIN 可验证
+  })
+
+  it('删除 PIN 后门禁不生效', async () => {
+    await setPin('1234')
+    setPinEnabled(true)
+    await clearPin()
+    expect(hasPin()).toBe(false)
+    expect(isPinGateActive()).toBe(false)
   })
 })

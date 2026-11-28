@@ -10,7 +10,7 @@ import { db } from '../../database/db'
 import type { DailyTaskRow } from '../../database/schema'
 import { REWARD_RULES } from '../../engines/rewardEngine'
 import { getDailyComment, setParentComment, syncDailyComment } from '../../services/commentService'
-import { hasPin, isParentUnlocked } from '../../services/pinService'
+import { isPinGateActive } from '../../services/pinService'
 import { summarizeTasks } from '../../services/rewardService'
 import {
   confirmDailyStarRevocation,
@@ -88,9 +88,9 @@ export function Home() {
   const pendingOp = useRef<(() => void) | null>(null)
   const pendingRewardRef = useRef<number | null>(null)
 
-  /** 家长操作门禁：设置家长 PIN 后需验证（未设置时仅确认弹窗保护） */
+  /** 家长操作门禁：PIN 保护开启时需验证（关闭时仅确认弹窗保护，R25） */
   const requireParent = (op: () => void) => {
-    if (hasPin() && !isParentUnlocked()) {
+    if (isPinGateActive()) {
       pendingOp.current = op
       setGateOpen(true)
       return

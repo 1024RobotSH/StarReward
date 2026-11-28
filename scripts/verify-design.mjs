@@ -315,22 +315,49 @@ await clickTab('我的')
 const mine = await evaluate(`(() => {
   const text = document.getElementById('root')?.innerText ?? ''
   return {
-    hasParentCard: text.includes('家长设置') && text.includes('需 PIN'),
+    hasParentCard: text.includes('家长设置') && text.includes('保护未开启'),
     hasMenu: ['任务管理', '目标礼物', '操作日志', '家长 PIN', '数据备份与恢复', 'CSV 数据导出'].every((t) => text.includes(t)),
     hasBackup: text.includes('备份状态') && text.includes('去备份'),
     hasAbout: text.includes('关于星愿'),
     hasIllustratedAvatar: Boolean(document.querySelector('svg[aria-label="虎头像"]')),
     noEditHintText: !text.includes('点击编辑昵称和头像'),
     hasProfileInfo: text.includes('生肖 · 虎') && text.includes('星星余额'),
+    noLockBadges: !text.includes('需 PIN'),
   }
 })()`)
-check('我的：家长设置分区卡', mine.hasParentCard)
+check('我的：家长设置分区卡（默认显示保护未开启）', mine.hasParentCard)
+check('我的：保护关闭时不显示需PIN徽标', mine.noLockBadges)
 check('我的：六个功能入口', mine.hasMenu)
 check('我的：备份状态卡（R9 移入）', mine.hasBackup)
 check('我的：关于星愿卡', mine.hasAbout)
 check('我的：生肖（虎）头像 SVG 插画渲染', mine.hasIllustratedAvatar)
 check('我的：资料卡无提示文字', mine.noEditHintText)
 check('我的：资料卡显示生肖与星星余额', mine.hasProfileInfo)
+
+// ===== PIN 保护开关（R25：默认关闭） =====
+await evaluate(`[...document.querySelectorAll('button')].find((b) => b.innerText.includes('家长 PIN'))?.click()`)
+await sleep(800)
+const pinSheet = await evaluate(`(() => {
+  const text = document.getElementById('root')?.innerText ?? ''
+  return {
+    hasSwitch: text.includes('启用家长 PIN 保护') && text.includes('默认关闭'),
+    closedHint: text.includes('家长操作只需确认'),
+  }
+})()`)
+check('家长PIN面板：总开关默认关闭', pinSheet.hasSwitch && pinSheet.closedHint)
+// 打开开关 → 出现设置 PIN 输入
+await evaluate(`document.querySelector('button[aria-label="启用家长 PIN 保护"]')?.click()`)
+await sleep(500)
+const pinOn = await evaluate(`(() => {
+  const text = document.getElementById('root')?.innerText ?? ''
+  return { hasInputs: text.includes('新 PIN') && text.includes('再次输入'), hint: text.includes('请先设置一个 4 位数字 PIN') }
+})()`)
+check('家长PIN面板：开启后出现设置输入', pinOn.hasInputs && pinOn.hint)
+// 恢复默认关闭状态并收起面板（避免影响后续断言）
+await evaluate(`document.querySelector('button[aria-label="关闭家长 PIN 保护"]')?.click()`)
+await sleep(400)
+await evaluate(`[...document.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === '关闭')?.click()`)
+await sleep(600)
 
 // ===== 回归：任务管理新增模板 → 当天同步到首页（2026-11-28 修复） =====
 await evaluate(`[...document.querySelectorAll('button')].find((b) => b.innerText.includes('任务管理'))?.click()`)

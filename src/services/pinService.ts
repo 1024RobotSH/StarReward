@@ -1,15 +1,18 @@
 /**
- * 家长 PIN 服务（PRD 14.1 + 补充决议 R6）
+ * 家长 PIN 服务（PRD 14.1 + 补充决议 R6 / R25）
  *
  * - PIN 使用随机盐 + PBKDF2-SHA256 哈希保存，不保存明文（PRD 14.1）。
  * - 验证数据保存在 localStorage，不进入 JSON 备份（R6：忘记 PIN 的恢复路径为
  *   清空应用数据 → 导入最近备份 → 重新设置 PIN）。
  * - PIN 是操作门槛，不是加密密钥的替代品（PRD 14.1）。
  * - 家长模式会话：验证通过后 10 分钟有效，无操作自动失效（R6）。
+ * - R25：PIN 保护由「启用开关」控制，**默认关闭**（家长手机由大人控制、
+ *   不给孩子操作时无需输入 PIN）；关闭时已保存的 PIN 保留，重新开启立即生效。
  */
 
 const PIN_KEY = 'starReward.parentPin'
 const SESSION_KEY = 'starReward.parentSessionUntil'
+const ENABLED_KEY = 'starReward.pinEnabled'
 
 export const SESSION_TTL_MS = 10 * 60 * 1000
 export const PIN_LENGTH = 4
@@ -77,6 +80,26 @@ export function isValidPinFormat(pin: string): boolean {
 /** 是否已设置家长 PIN */
 export function hasPin(): boolean {
   return readPinRecord() !== null
+}
+
+/** PIN 保护总开关是否开启（R25：默认关闭） */
+export function isPinEnabled(): boolean {
+  return storage()?.getItem(ENABLED_KEY) === 'true'
+}
+
+/** 开启/关闭 PIN 保护（不影响已保存的 PIN） */
+export function setPinEnabled(enabled: boolean): void {
+  if (enabled) {
+    storage()?.setItem(ENABLED_KEY, 'true')
+  } else {
+    storage()?.removeItem(ENABLED_KEY)
+    lockParentSession()
+  }
+}
+
+/** 当前是否需要验证家长 PIN：开关开启 + 已设置 PIN + 会话未解锁（R25） */
+export function isPinGateActive(): boolean {
+  return isPinEnabled() && hasPin() && !isParentUnlocked()
 }
 
 /** 设置（或覆盖）家长 PIN */

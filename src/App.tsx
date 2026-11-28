@@ -8,7 +8,7 @@ import { Journal } from './pages/Journal'
 import { Onboarding } from './pages/Onboarding'
 import { Settings } from './pages/Settings'
 import { migrateGiftTargetFromLocalStorage } from './services/giftService'
-import { hasPin, isParentUnlocked } from './services/pinService'
+import { isPinGateActive } from './services/pinService'
 import { syncDailyStar } from './services/starService'
 import { ensureTasksThrough, getOrCreateChildProfile, seedOnboarding } from './services/taskService'
 import type { ChildProfile, TabKey } from './types'
@@ -34,9 +34,9 @@ function App() {
     })()
   }, [onboardingDone, profile])
 
-  /** 进入「我的」需要家长 PIN（已设置 PIN 且会话未解锁时） */
+  /** 进入「我的」需要家长 PIN（R25：仅当保护开关开启且已设置 PIN 且会话未解锁时） */
   const handleTabChange = (next: TabKey) => {
-    if (next === 'mine' && hasPin() && !isParentUnlocked()) {
+    if (next === 'mine' && isPinGateActive()) {
       setPinGateOpen(true)
       return
     }
