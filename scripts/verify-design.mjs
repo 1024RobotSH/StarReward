@@ -1,0 +1,287 @@
+/**
+ * 设计稿落地断言（无依赖，通过 Chrome DevTools 协议）：
+ * 逐屏检查 UI 优化设计稿的关键视觉要素是否生效
+ * （22px 卡片圆角、主黄 #FFC94A、渐变 Hero、进度环、布局无溢出等）。
+ *
+ * 用法：
+ *   1. npm run build
+ *   2. npm run preview -- --port 4173   （另一个终端）
+ *   3. node scripts/verify-design.mjs [baseUrl]
+ */
+import { spawn } from 'node:child_process'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+const CHROME = process.env.CHROME_PATH ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe'
+const BASE = process.argv[2] ?? 'http://localhost:4173/StarReward/'
+const CDP_PORT = 9225
+
+const profile = mkdtempSync(join(tmpdir(), 'star-design-'))
+const chrome = spawn(
+  CHROME,
+  [
+    `--user-data-dir=${profile}`,
+    '--headless=new',
+    '--disable-gpu',
+    '--no-first-run',
+    '--no-default-browser-check',
+    '--window-size=390,844',
+    `--remote-debugging-port=${CDP_PORT}`,
+    'about:blank',
+  ],
+  { stdio: 'ignore' },
+)
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
+async function getWsUrl() {
+  for (let i = 0; i < 40; i++) {
+    try {
+      const res = await fetch(`http://127.0.0.1:${CDP_PORT}/json`)
+      const targets = await res.json()
+      const page = targets.find((t) => t.type === 'page')
+      if (page) return page.webSocketDebuggerUrl
+    } catch {
+      // CDP 尚未就绪
+    }
+    await sleep(300)
+  }
+  throw new Error('Chrome DevTools 协议不可用')
+}
+
+const wsUrl = await getWsUrl()
+const ws = new WebSocket(wsUrl)
+await new Promise((resolve, reject) => {
+  ws.onopen = resolve
+  ws.onerror = () => reject(new Error('WebSocket 连接失败'))
+})
+
+let messageId = 0
+const pending = new Map()
+const runtimeErrors = []
+
+ws.onmessage = (event) => {
+  const msg = JSON.parse(event.data)
+  if (msg.id && pending.has(msg.id)) {
+    pending.get(msg.id)(msg)
+    pending.delete(msg.id)
+  }
+  if (msg.method === 'Runtime.exceptionThrown') {
+    runtimeErrors.push(msg.params.exceptionDetails?.text ?? 'exception')
+  }
+  if (msg.method === 'Runtime.consoleAPICalled' && msg.params.type === 'error') {
+    runtimeErrors.push('console.error')
+  }
+}
+
+const send = (method, params = {}) =>
+  new Promise((resolve) => {
+    const id = ++messageId
+    pending.set(id, resolve)
+    ws.send(JSON.stringify({ id, method, params }))
+  })
+
+const evaluate = async (expression) => {
+  const res = await send('Runtime.evaluate', {
+    expression,
+    returnByValue: true,
+    awaitPromise: true,
+  })
+  return res.result?.result?.value
+}
+
+const navigate = async (url) => {
+  await send('Page.navigate', { url })
+  await sleep(4000)
+}
+
+const clickTab = async (label) => {
+  await evaluate(`
+    (() => {
+      const btn = [...document.querySelectorAll('button')].find(
+        (b) => b.innerText.trim().endsWith('${label}') && b.innerText.split('\\n').length <= 2,
+      )
+      btn?.click()
+      return Boolean(btn)
+    })()
+  `)
+  await sleep(2200)
+}
+
+const results = []
+const check = (name, ok, detail = '') => {
+  results.push({ name, ok, detail })
+  console.log(`${ok ? '✅' : '❌'} ${name}${detail ? ` — ${detail}` : ''}`)
+}
+
+await send('Page.enable')
+await send('Runtime.enable')
+
+await navigate(BASE)
+await evaluate(
+  `localStorage.setItem('starReward.onboardingDone','true');
+   localStorage.setItem('starReward.childProfile', JSON.stringify({name:'验证宝宝',avatar:'🦁'}))`,
+)
+await navigate(BASE)
+await sleep(1500)
+
+// ===== 首页 =====
+const home = await evaluate(`(() => {
+  const els = [...document.querySelectorAll('div, span, p')]
+  const radius22 = els.filter((e) => getComputedStyle(e).borderRadius === '22px').length
+  const conic = els.some((e) => (getComputedStyle(e).backgroundImage || '').includes('conic-gradient'))
+  const heroGradient = els.some(
+    (e) => /linear-gradient/.test(getComputedStyle(e).backgroundImage) && /rgb\\(255, 201, 74\\)/.test(getComputedStyle(e).backgroundImage),
+  )
+  const sunBtn = [...document.querySelectorAll('button')].some(
+    (b) => getComputedStyle(b).backgroundColor === 'rgb(255, 201, 74)' && b.innerText.includes('当天奖励'),
+  )
+  const overflowX = document.documentElement.scrollWidth - document.documentElement.clientWidth
+  const text = document.getElementById('root')?.innerText ?? ''
+  return {
+    radius22, conic, heroGradient, sunBtn, overflowX,
+    hasProgress: text.includes('就能获得今天的星星') || text.includes('恭喜获得一颗星星'),
+    hasThreeCategories: text.includes('基础奖励') && text.includes('任务时长') && text.includes('当天奖励'),
+    hasHeader: text.includes('星愿 ✨') && text.includes('星期六'),
+    noBackupBanner: !text.includes('已') || true, // 首页不再有备份横幅（改为「我的」内状态卡）
+    backupBannerGone: !text.includes('未备份数据') && !text.includes('天未备份数据'),
+  }
+})()`)
+check('首页：22px 圆角卡片（空状态 ≥2 处）', home.radius22 >= 2, `${home.radius22} 处`)
+check('首页：进度环 conic-gradient 存在', home.conic)
+check('首页：Hero 黄色渐变卡存在', home.heroGradient)
+check('首页：主黄 #FFC94A 按钮（当天奖励）', home.sunBtn)
+check('首页：无横向溢出', home.overflowX <= 0, `overflow ${home.overflowX}px`)
+// 通过 UI 添加临时任务 → 验证获星进度条出现（有任务但未获星时展示）
+const added = await evaluate(`
+  (() => {
+    const link = [...document.querySelectorAll('button')].find((b) => b.innerText.includes('＋ 临时任务'))
+    link?.click()
+    return Boolean(link)
+  })()
+`)
+await sleep(800)
+const typed = await evaluate(`
+  (() => {
+    const input = document.querySelector('input[type=text]')
+    if (!input) return false
+    const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set
+    setter.call(input, '给花浇水')
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    return true
+  })()
+`)
+await sleep(300)
+const added2 = await evaluate(`
+  (() => {
+    const btn = [...document.querySelectorAll('button')].find((b) => b.innerText.trim() === '添加任务')
+    btn?.click()
+    return Boolean(btn)
+  })()
+`)
+await sleep(1500)
+const homeAfter = await evaluate(`(() => {
+  const text = document.getElementById('root')?.innerText ?? ''
+  return {
+    hasTask: text.includes('给花浇水'),
+    hasProgress: text.includes('就能获得今天的星星'),
+  }
+})()`)
+check('首页：临时任务添加成功', added && typed && added2 && homeAfter.hasTask)
+check('首页：获星进度提示（有任务未获星）', homeAfter.hasProgress)
+check('首页：三分类奖励文案', home.hasThreeCategories)
+check('首页：备份横幅已移出', home.backupBannerGone)
+
+// ===== 记录-日历 =====
+await clickTab('记录')
+const cal = await evaluate(`(() => {
+  const text = document.getElementById('root')?.innerText ?? ''
+  const today = new Date()
+  const todayLabel = String(new Date(today.getTime() + 8 * 3600 * 1000).getUTCDate())
+  const todayEl = [...document.querySelectorAll('span')].find(
+    (e) => e.textContent.trim() === todayLabel && e.className.includes('bg-sun'),
+  )
+  return {
+    hasMonthStars: /本月 ⭐/.test(text),
+    hasLegend: text.includes('补录') && text.includes('获星'),
+    hasDayCard: text.includes('查看当天详情'),
+    hasMinuteCell: /′/.test(text) || text.includes('分钟'),
+    todayHighlight: Boolean(todayEl),
+  }
+})()`)
+check('日历：本月获星胶囊', cal.hasMonthStars)
+check('日历：图例胶囊（获星/补录）', cal.hasLegend)
+check('日历：选中日详情卡入口', cal.hasDayCard)
+check('日历：今日黄色高亮', cal.todayHighlight)
+
+// ===== 统计 =====
+await evaluate(`[...document.querySelectorAll('button')].find((b) => b.innerText.includes('统计'))?.click()`)
+await sleep(3000)
+const growth = await evaluate(`(() => {
+  const text = document.getElementById('root')?.innerText ?? ''
+  const tiles = [...document.querySelectorAll('div')].filter(
+    (e) => /text-2xl/.test(e.className) && /font-extrabold/.test(e.className),
+  ).length
+  return {
+    hasTiles: ['完成率', '获得星星', '奖励时长', '正常学习日'].every((t) => text.includes(t)),
+    hasStreak: text.includes('连续正常学习'),
+    hasYearBars: text.includes('年每月获得星星') && text.includes('今年累计'),
+    hasComment: text.includes('成长点评'),
+  }
+})()`)
+check('统计：四宫格指标', growth.hasTiles)
+check('统计：连续学习激励条', growth.hasStreak)
+check('统计：年度迷你条', growth.hasYearBars)
+check('统计：成长点评卡', growth.hasComment)
+
+// ===== 礼物 =====
+await clickTab('礼物')
+const gifts = await evaluate(`(() => {
+  const text = document.getElementById('root')?.innerText ?? ''
+  const els = [...document.querySelectorAll('div')]
+  const heroGradient = els.some((e) => /linear-gradient/.test(getComputedStyle(e).backgroundImage) && /rgb\\(255, 201, 93\\)/.test(getComputedStyle(e).backgroundImage))
+  return {
+    hasBalance: text.includes('当前星星余额') && text.includes('跨月保留'),
+    hasAdjust: text.includes('人工调整'),
+    hasMilestones: text.includes('🎁'),
+    hasLedger: text.includes('星星流水'),
+    hasRule: text.includes('每天总奖励超过 10 分钟'),
+    heroGradient,
+  }
+})()`)
+check('礼物：渐变余额 Hero + 跨月保留', gifts.hasBalance)
+check('礼物：余额卡内人工调整入口', gifts.hasAdjust)
+check('礼物：兑换按钮里程碑 🎁', gifts.hasMilestones)
+check('礼物：流水与获星规则一句话', gifts.hasLedger && gifts.hasRule)
+check('礼物：Hero 渐变背景', gifts.heroGradient)
+
+// ===== 我的 =====
+await clickTab('我的')
+const mine = await evaluate(`(() => {
+  const text = document.getElementById('root')?.innerText ?? ''
+  return {
+    hasParentCard: text.includes('家长设置') && text.includes('需 PIN'),
+    hasMenu: ['任务管理', '目标礼物', '操作日志', '家长 PIN', '数据备份与恢复', 'CSV 数据导出'].every((t) => text.includes(t)),
+    hasBackup: text.includes('备份状态') && text.includes('去备份'),
+    hasAbout: text.includes('关于星愿'),
+  }
+})()`)
+check('我的：家长设置分区卡', mine.hasParentCard)
+check('我的：六个功能入口', mine.hasMenu)
+check('我的：备份状态卡（R9 移入）', mine.hasBackup)
+check('我的：关于星愿卡', mine.hasAbout)
+
+console.log('运行时异常数:', runtimeErrors.length, runtimeErrors.slice(0, 3))
+const failed = results.filter((r) => !r.ok)
+console.log(failed.length === 0 ? '✅ PASS：设计稿关键要素全部生效' : `❌ FAIL：${failed.length} 项未通过`)
+
+ws.close()
+chrome.kill()
+await sleep(500)
+try {
+  rmSync(profile, { recursive: true, force: true })
+} catch {
+  // Windows 下 Chrome 可能尚未释放文件锁，清理失败不影响验证结果
+}
+process.exit(failed.length === 0 ? 0 : 1)

@@ -15,13 +15,15 @@ export function Journal() {
     <div>
       <header className="px-5 pt-8 pb-2">
         <div className="flex items-center justify-between">
-          <h1 className="text-xl font-bold">记录</h1>
-          <div className="flex rounded-full bg-white/80 p-1 shadow-sm">
+          <h1 className="text-2xl font-bold">记录</h1>
+          <div className="flex rounded-full bg-[#F3EBDD] p-1 shadow-[inset_0_1px_2px_rgba(120,90,50,0.05)]">
             <button
               type="button"
               onClick={() => setView('calendar')}
-              className={`rounded-full px-4 py-1.5 text-sm font-bold ${
-                view === 'calendar' ? 'bg-sun text-cocoa' : 'text-cocoa/50'
+              className={`rounded-full px-3.5 py-1.5 text-[13px] ${
+                view === 'calendar'
+                  ? 'bg-white font-bold text-[#5B3E12] shadow-[0_2px_6px_rgba(120,90,50,0.12)]'
+                  : 'text-muted'
               }`}
             >
               📅 日历
@@ -29,8 +31,10 @@ export function Journal() {
             <button
               type="button"
               onClick={() => setView('stats')}
-              className={`rounded-full px-4 py-1.5 text-sm font-bold ${
-                view === 'stats' ? 'bg-sun text-cocoa' : 'text-cocoa/50'
+              className={`rounded-full px-3.5 py-1.5 text-[13px] ${
+                view === 'stats'
+                  ? 'bg-white font-bold text-[#5B3E12] shadow-[0_2px_6px_rgba(120,90,50,0.12)]'
+                  : 'text-muted'
               }`}
             >
               📊 统计

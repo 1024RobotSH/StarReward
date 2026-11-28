@@ -12,11 +12,11 @@ type Props = {
   onChange: (tab: TabKey) => void
 }
 
-/** 底部四栏导航（首页 / 记录 / 礼物 / 我的），适配 iPhone 底部安全区域 */
+/** 底部四栏导航（首页 / 记录 / 礼物 / 我的），选中态黄底，适配 iPhone 底部安全区域 */
 export function BottomNav({ active, onChange }: Props) {
   return (
-    <nav className="fixed inset-x-0 bottom-0 z-40 mx-auto max-w-md border-t border-cocoa/10 bg-white/90 backdrop-blur pb-[env(safe-area-inset-bottom)]">
-      <div className="flex">
+    <nav className="fixed inset-x-0 bottom-0 z-40 mx-auto max-w-md border-t border-line bg-white/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_16px_rgba(120,90,50,0.04)] backdrop-blur">
+      <div className="flex justify-around px-2 pt-2">
         {TABS.map((item) => {
           const isActive = item.key === active
           return (
@@ -24,14 +24,20 @@ export function BottomNav({ active, onChange }: Props) {
               key={item.key}
               type="button"
               onClick={() => onChange(item.key)}
-              className={`flex flex-1 flex-col items-center gap-0.5 py-2.5 ${isActive ? 'text-cocoa' : 'text-cocoa/40'}`}
+              className={`flex w-[72px] flex-col items-center gap-0.5 py-1 ${
+                isActive ? 'text-[#8A6412]' : 'text-[#B4A692]'
+              }`}
             >
               <span
-                className={`rounded-full px-3.5 py-0.5 text-2xl ${isActive ? 'bg-sun/70' : 'opacity-60 grayscale'}`}
+                className={`flex h-[30px] w-[38px] items-center justify-center rounded-2xl text-[19px] leading-none ${
+                  isActive
+                    ? 'bg-sun shadow-[0_3px_8px_rgba(230,170,50,0.3)]'
+                    : 'opacity-60 grayscale'
+                }`}
               >
                 {item.emoji}
               </span>
-              <span className={`text-xs ${isActive ? 'font-bold' : ''}`}>{item.label}</span>
+              <span className={`text-[10px] ${isActive ? 'font-extrabold' : ''}`}>{item.label}</span>
             </button>
           )
         })}

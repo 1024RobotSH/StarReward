@@ -1,17 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useMemo, useState } from 'react'
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  LabelList,
-  Line,
-  LineChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts'
 import { Card } from '../../components/common/Card'
 import { db } from '../../database/db'
 import { computePeriodStats } from '../../engines/statisticsEngine'
@@ -30,19 +18,8 @@ import { todayKey } from '../../utils/dateKey'
 /**
  * 成长页：日/周/月统计与年度趋势（PRD 第十章），全部真实数据。
  * 统计口径：R4（特殊日与无任务日不计入完成率分母）。
- * 图表遵循单一坐标轴原则：获星用柱状图、完成率用折线图，分别展示。
+ * 布局依据 UI 设计稿 03：四宫格关键指标、周柱状趋势、年度迷你条、成长点评。
  */
-
-/** 图表角色色（品牌色适配，浅色表面；文字始终使用可可棕墨色） */
-const CHART = {
-  surface: '#FFFFFF',
-  ink: '#6B4F3A',
-  inkSoft: 'rgba(107, 79, 58, 0.60)',
-  grid: 'rgba(107, 79, 58, 0.10)',
-  axis: 'rgba(107, 79, 58, 0.25)',
-  bar: '#FFD54F',
-  line: '#6B4F3A',
-} as const
 
 type Period = 'day' | 'week' | 'month'
 
@@ -100,44 +77,49 @@ export function Growth() {
     completionRate: point.rate,
     redemptions: point.redemptions,
   }))
-  const maxStars =
-    chartData.length > 0 ? Math.max(...chartData.map((point) => point.stars)) : 0
-  const maxStarsUnique = chartData.filter((point) => point.stars === maxStars).length === 1
-  const lastIndex = chartData.length - 1
+  const maxStars = chartData.length > 0 ? Math.max(...chartData.map((point) => point.stars)) : 0
+  const yearTotalStars = chartData.reduce((sum, point) => sum + point.stars, 0)
+  const currentMonthLabel = `${Number(today.slice(5, 7))}月`
+  const currentMonthPoint = chartData.find((point) => point.label === currentMonthLabel)
 
   const tiles = [
-    { label: '完成率', value: `${stats?.rate ?? 0}%`, emoji: '📈', bg: 'bg-softblue' },
-    { label: '获得星星', value: `${stats?.stars ?? 0}颗`, emoji: '⭐', bg: 'bg-softpink' },
-    { label: '奖励分钟', value: `${stats?.totalMinutes ?? 0}分`, emoji: '⏱️', bg: 'bg-softgreen' },
-    { label: '正常学习日', value: `${stats?.normalDays ?? 0}天`, emoji: '📚', bg: 'bg-white/60' },
+    { label: '完成率', value: `${stats?.rate ?? 0}%`, emoji: '📈', main: true },
+    { label: '获得星星', value: `${stats?.stars ?? 0} 颗`, emoji: '⭐', bg: 'bg-softpink' },
+    { label: '奖励时长', value: `${stats?.totalMinutes ?? 0} 分钟`, emoji: '⏱️', bg: 'bg-softgreen' },
+    { label: '正常学习日', value: `${stats?.normalDays ?? 0} 天`, emoji: '📗', bg: 'bg-softblue' },
   ]
 
-  const renderLastDot = (props: { cx?: number; cy?: number; index?: number; payload?: { completionRate?: number } }) => {
-    const { cx, cy, index, payload } = props
-    if (cx === undefined || cy === undefined || index === undefined) return null
-    if (index !== lastIndex) return null
-    return (
-      <g>
-        <circle cx={cx} cy={cy} r={4} fill={CHART.line} stroke={CHART.surface} strokeWidth={2} />
-        <text x={cx} y={cy - 10} textAnchor="middle" fontSize={11} fontWeight={700} fill={CHART.ink}>
-          {`${payload?.completionRate ?? 0}%`}
-        </text>
-      </g>
-    )
-  }
+  /** 成长点评文案（正向激励，不用负面评价） */
+  const growthText = (() => {
+    if (period === 'day') {
+      return (
+        comment?.parentComment ||
+        comment?.autoComment ||
+        DAY_STATUS_META[periodInputs?.[0]?.status ?? 'normal'].label
+      )
+    }
+    const done = stats?.completedCount ?? 0
+    const stars = stats?.stars ?? 0
+    if (period === 'week') {
+      return `本周坚持完成 ${done} 项任务${stars > 0 ? `，获得 ${stars} 颗星星` : ''}，继续保持！`
+    }
+    return `本月完成 ${done} 项任务${stars > 0 ? `，收获 ${stars} 颗星星` : ''}，每一步都算数！`
+  })()
 
   return (
     <div className="px-5 pt-2 pb-32">
       <header className="mb-4 flex items-center justify-between">
         <h1 className="text-xl font-bold">成长记录</h1>
-        <div className="flex rounded-full bg-white/80 p-1 shadow-sm">
+        <div className="flex rounded-full bg-[#F3EBDD] p-1 shadow-[inset_0_1px_2px_rgba(120,90,50,0.05)]">
           {(Object.keys(PERIOD_LABELS) as Period[]).map((key) => (
             <button
               key={key}
               type="button"
               onClick={() => setPeriod(key)}
-              className={`rounded-full px-4 py-1.5 text-sm font-bold ${
-                period === key ? 'bg-sun text-cocoa' : 'text-cocoa/50'
+              className={`rounded-full px-4 py-1.5 text-[13px] ${
+                period === key
+                  ? 'bg-white font-bold text-[#5B3E12] shadow-[0_2px_6px_rgba(120,90,50,0.12)]'
+                  : 'text-muted'
               }`}
             >
               {PERIOD_LABELS[key]}
@@ -146,57 +128,68 @@ export function Growth() {
         </div>
       </header>
 
-      {/* 统计瓦片（分色显示，R19） */}
-      <div className="grid grid-cols-2 gap-3">
+      {/* 四宫格关键指标（设计稿 03，数字放大） */}
+      <div className="grid grid-cols-2 gap-2.5">
         {tiles.map((tile) => (
-          <Card key={tile.label} className={`p-3 ${tile.bg}`}>
-            <p className="flex items-center gap-1.5 text-xs text-cocoa/60">
+          <Card
+            key={tile.label}
+            className={`p-3 ${tile.main ? 'border-[#F7D98A] bg-gradient-to-br from-sun-soft to-sun' : tile.bg}`}
+          >
+            <p className={`flex items-center gap-1.5 text-[11px] ${tile.main ? 'text-[#7A591C]' : 'text-muted'}`}>
               <span>{tile.emoji}</span>
               {tile.label}
             </p>
-            <p className="mt-1 text-2xl font-bold">{tile.value}</p>
+            <p className={`mt-1 text-2xl font-extrabold leading-tight ${tile.main ? 'text-[#5B3E12]' : ''}`}>
+              {tile.value}
+            </p>
           </Card>
         ))}
       </div>
 
       {/* 周期明细 */}
-      <Card className="mt-4">
-        <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+      <Card className="mt-3">
+        <div className="flex flex-wrap gap-x-4 gap-y-1 text-[13px] text-cocoa/80">
           <span>计划任务：{stats?.plannedCount ?? 0}</span>
           <span>完成任务：{stats?.completedCount ?? 0}</span>
           <span>特殊状态日：{stats?.specialDays ?? 0}天</span>
-          <span>连续正常学习日：{stats?.streak ?? 0}天</span>
         </div>
+        <span className="mt-2.5 inline-flex items-center gap-1 rounded-full bg-sun-soft px-2.5 py-1 text-[11px] font-bold text-[#A8700C]">
+          🔥 连续正常学习 {stats?.streak ?? 0} 天
+        </span>
         {period === 'month' && (
-          <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm">
+          <div className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1 border-t border-line pt-2.5 text-[13px] text-cocoa/80">
             <span>本月兑换：{spentInMonth ?? '…'}颗</span>
             <span>当前余额：{starBalance ?? '…'}颗</span>
             <span>历史补录：{backfillCount ?? '…'}次</span>
           </div>
         )}
-        {period === 'day' && comment && (
-          <p className="mt-2 text-sm">
-            {DAY_STATUS_META[periodInputs?.[0]?.status ?? 'normal'].emoji}{' '}
-            {DAY_STATUS_META[periodInputs?.[0]?.status ?? 'normal'].label} ·{' '}
-            {comment.parentComment || comment.autoComment}
-          </p>
-        )}
       </Card>
 
-      {/* 周完成趋势 */}
+      {/* 周完成趋势（柱条 + 获星标记） */}
       {period === 'week' && (
-        <Card className="mt-4">
-          <p className="mb-2 text-sm font-bold">每日完成趋势（本周）</p>
-          <div className="flex h-16 items-end gap-1.5">
+        <Card className="mt-3">
+          <p className="mb-1 text-sm font-bold">每日完成趋势（本周）</p>
+          <p className="mb-3 text-[11px] text-muted">本周每天完成的任务数 · ⭐ 表示当天获星</p>
+          <div className="flex h-[96px] items-end gap-1.5 border-b border-line px-1 pb-0">
             {weekInputs.map((day, index) => {
               const ratio = day.plannedCount > 0 ? day.completedCount / day.plannedCount : 0
+              const hasStar = day.starEarned === 1
               return (
-                <div key={day.date} className="flex flex-1 flex-col items-center justify-end gap-1">
+                <div key={day.date} className="flex h-full flex-1 flex-col items-center justify-end gap-1.5">
                   <div
-                    className={`w-full rounded-t-md ${ratio > 0 ? 'bg-sun/70' : 'bg-cocoa/15'}`}
-                    style={{ height: ratio > 0 ? `${Math.max(10, Math.round(ratio * 44))}px` : '4px' }}
+                    className={`w-full max-w-[26px] rounded-t-md ${
+                      ratio > 0
+                        ? hasStar
+                          ? 'bg-gradient-to-t from-sun to-sun-deep'
+                          : 'bg-[#FFDD8A]'
+                        : 'bg-line'
+                    }`}
+                    style={{ height: ratio > 0 ? `${Math.max(10, Math.round(ratio * 56))}px` : '4px' }}
                   />
-                  <span className="text-[10px] text-cocoa/50">{WEEKDAY_LABELS[index]}</span>
+                  <span className={`text-[10px] leading-none ${hasStar ? 'font-bold text-[#A8700C]' : 'text-muted'}`}>
+                    {WEEKDAY_LABELS[index]}
+                    {hasStar ? ' ⭐' : ''}
+                  </span>
                 </div>
               )
             })}
@@ -206,12 +199,15 @@ export function Growth() {
 
       {/* 月度任务分类统计 */}
       {period === 'month' && categoryStats && categoryStats.length > 0 && (
-        <Card className="mt-4">
-          <p className="mb-2 text-sm font-bold">任务分类统计（本月）</p>
+        <Card className="mt-3">
+          <p className="mb-1 text-sm font-bold">任务分类统计（本月）</p>
           {categoryStats.map((item) => (
-            <div key={item.category} className="flex items-center gap-3 border-t border-cocoa/10 py-2 text-sm first:border-t-0 first:pt-0">
+            <div
+              key={item.category}
+              className="flex items-center gap-3 border-t border-line py-2 text-sm first:border-t-0 first:pt-1"
+            >
               <span className="flex-1">{item.category}</span>
-              <span className="text-cocoa/60">
+              <span className="text-muted">
                 {item.completed}/{item.planned}
               </span>
             </div>
@@ -219,111 +215,39 @@ export function Growth() {
         </Card>
       )}
 
-      {/* 年度趋势 */}
-      <Card className="mt-4">
-        <p className="mb-1 text-sm font-bold">{today.slice(0, 4)} 年每月获得星星</p>
-        <ResponsiveContainer width="100%" height={170}>
-          <BarChart data={chartData} margin={{ top: 16, right: 8, left: -14, bottom: 0 }} barCategoryGap="26%">
-            <CartesianGrid vertical={false} stroke={CHART.grid} strokeWidth={1} />
-            <XAxis
-              dataKey="label"
-              interval={0}
-              tickLine={false}
-              axisLine={{ stroke: CHART.axis }}
-              tick={{ fontSize: 11, fill: CHART.inkSoft }}
-            />
-            <YAxis
-              allowDecimals={false}
-              width={30}
-              tickLine={false}
-              axisLine={false}
-              tick={{ fontSize: 11, fill: CHART.inkSoft }}
-            />
-            <Tooltip
-              cursor={{ fill: 'rgba(107, 79, 58, 0.06)' }}
-              contentStyle={{
-                borderRadius: 12,
-                border: '1px solid rgba(107, 79, 58, 0.15)',
-                fontSize: 12,
-                color: CHART.ink,
-              }}
-            />
-            <Bar dataKey="stars" name="获得星星" fill={CHART.bar} maxBarSize={24} radius={[4, 4, 0, 0]}>
-              <LabelList
-                dataKey="stars"
-                position="top"
-                offset={6}
-                fill={CHART.ink}
-                fontSize={11}
-                formatter={(value: unknown) =>
-                  maxStarsUnique && value === maxStars ? String(value) : ''
-                }
+      {/* 年度获星迷你条（设计稿 03：只突出有数据的月份） */}
+      <Card className="mt-3">
+        <p className="text-sm font-bold">{today.slice(0, 4)} 年每月获得星星</p>
+        <p className="mb-3 text-[11px] text-muted">
+          今年累计 {yearTotalStars} 颗 · {currentMonthPoint?.label ?? currentMonthLabel} 收获{' '}
+          {currentMonthPoint?.stars ?? 0} 颗
+        </p>
+        <div className="flex h-[52px] items-end gap-1.5">
+          {chartData.map((point, index) => (
+            <div key={point.label} className="flex h-full flex-1 flex-col items-center justify-end gap-1">
+              <div
+                className={`w-full rounded-t ${point.stars > 0 ? 'bg-sun' : 'bg-line'}`}
+                style={{
+                  height: point.stars > 0 ? `${Math.max(6, Math.round((point.stars / Math.max(maxStars, 1)) * 34))}px` : '4px',
+                }}
               />
-            </Bar>
-          </BarChart>
-        </ResponsiveContainer>
-
-        <p className="mt-2 mb-1 text-sm font-bold">{today.slice(0, 4)} 年每月任务完成率</p>
-        <ResponsiveContainer width="100%" height={170}>
-          <LineChart data={chartData} margin={{ top: 16, right: 16, left: -14, bottom: 0 }}>
-            <CartesianGrid vertical={false} stroke={CHART.grid} strokeWidth={1} />
-            <XAxis
-              dataKey="label"
-              interval={0}
-              tickLine={false}
-              axisLine={{ stroke: CHART.axis }}
-              tick={{ fontSize: 11, fill: CHART.inkSoft }}
-            />
-            <YAxis
-              domain={[0, 100]}
-              ticks={[0, 25, 50, 75, 100]}
-              width={30}
-              tickLine={false}
-              axisLine={false}
-              tick={{ fontSize: 11, fill: CHART.inkSoft }}
-            />
-            <Tooltip
-              cursor={{ stroke: CHART.axis, strokeWidth: 1 }}
-              contentStyle={{
-                borderRadius: 12,
-                border: '1px solid rgba(107, 79, 58, 0.15)',
-                fontSize: 12,
-                color: CHART.ink,
-              }}
-            />
-            <Line
-              type="monotone"
-              dataKey="completionRate"
-              name="完成率"
-              stroke={CHART.line}
-              strokeWidth={2}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              dot={false}
-              activeDot={{ r: 4.5, fill: CHART.line, stroke: CHART.surface, strokeWidth: 2 }}
-            />
-            <Line
-              type="monotone"
-              dataKey="completionRate"
-              dot={renderLastDot}
-              stroke="none"
-              isAnimationActive={false}
-            />
-          </LineChart>
-        </ResponsiveContainer>
+              <small className="text-[8px] leading-none text-muted">{index + 1}</small>
+            </div>
+          ))}
+        </div>
 
         {/* 数据表格（辅助通道） */}
         <button
           type="button"
           onClick={() => setShowTable((v) => !v)}
-          className="mt-2 text-xs text-cocoa/70 underline underline-offset-2"
+          className="mt-2.5 text-xs text-cocoa/70 underline underline-offset-2"
         >
           {showTable ? '收起数据表格' : '查看数据表格'}
         </button>
         {showTable && (
           <table className="mt-2 w-full text-xs">
             <thead>
-              <tr className="text-cocoa/60">
+              <tr className="text-muted">
                 <th className="py-1 text-left font-normal">月份</th>
                 <th className="py-1 text-right font-normal">获星（颗）</th>
                 <th className="py-1 text-right font-normal">完成率</th>
@@ -332,7 +256,7 @@ export function Growth() {
             </thead>
             <tbody>
               {chartData.map((point) => (
-                <tr key={point.label} className="border-t border-cocoa/10">
+                <tr key={point.label} className="border-t border-line">
                   <td className="py-1">{point.label}</td>
                   <td className="py-1 text-right tabular-nums">{point.stars}</td>
                   <td className="py-1 text-right tabular-nums">{point.completionRate}%</td>
@@ -342,6 +266,15 @@ export function Growth() {
             </tbody>
           </table>
         )}
+      </Card>
+
+      {/* 成长点评卡 */}
+      <Card className="mt-3 flex items-center gap-3">
+        <span className="text-[28px]">🌈</span>
+        <div>
+          <b className="block text-[13px]">成长点评</b>
+          <p className="text-xs text-cocoa/70">{growthText}</p>
+        </div>
       </Card>
     </div>
   )

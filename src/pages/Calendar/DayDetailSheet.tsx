@@ -303,8 +303,12 @@ export function DayDetailSheet({ childId, dateKey, onClose }: Props) {
           return (
             <div
               key={task.id}
-              className={`flex items-center gap-2 rounded-2xl px-3 py-2 text-sm shadow-sm ${
-                cancelled ? 'bg-white/40 opacity-60' : done ? 'bg-softgreen/50' : 'bg-white'
+              className={`flex items-center gap-2 rounded-2xl border px-3 py-2 text-sm ${
+                cancelled
+                  ? 'border-line bg-white/50 opacity-60'
+                  : done
+                    ? 'border-[#DFF2E7] bg-softgreen/60'
+                    : 'border-line bg-white'
               }`}
             >
               <span>{task.emoji}</span>
@@ -340,7 +344,9 @@ export function DayDetailSheet({ childId, dateKey, onClose }: Props) {
               )}
               {done && (
                 <span className="flex items-center gap-1.5">
-                  <span className="font-bold text-green-700">✓</span>
+                  <span className="flex h-6 w-6 items-center justify-center rounded-full bg-mint text-xs font-extrabold text-white">
+                    ✓
+                  </span>
                   <button
                     type="button"
                     onClick={() => requireParent(() => openRewardSheet(task))}

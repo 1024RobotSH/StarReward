@@ -33,7 +33,8 @@
       "Bash(grep -oE 'id=\"root\">.{0,100}')",
       "Bash(grep -oE 'id=\"root\">.{0,80}')",
       "Bash(python -)",
-      "Bash(grep -oE 'id=\"root\">.{0,60}')"
+      "Bash(grep -oE 'id=\"root\">.{0,60}')",
+      "Bash(node scripts/verify-ui.mjs)"
     ]
   }
 }

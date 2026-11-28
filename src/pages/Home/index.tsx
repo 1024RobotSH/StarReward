@@ -1,13 +1,14 @@
+import dayjs from 'dayjs'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Card } from '../../components/common/Card'
 import { PinGateSheet } from '../../components/parent/PinGateSheet'
+import { ProgressBar } from '../../components/common/ProgressBar'
 import { Sheet } from '../../components/common/Sheet'
 import { TaskRewardSheet, type TaskRewardInfo } from '../../components/task/TaskRewardSheet'
 import { db } from '../../database/db'
 import type { DailyTaskRow } from '../../database/schema'
 import { REWARD_RULES } from '../../engines/rewardEngine'
-import { useLocalStorage } from '../../hooks/useLocalStorage'
 import { getDailyComment, setParentComment, syncDailyComment } from '../../services/commentService'
 import { hasPin, isParentUnlocked } from '../../services/pinService'
 import { summarizeTasks } from '../../services/rewardService'
@@ -26,19 +27,27 @@ import {
   setTaskStatus,
 } from '../../services/taskService'
 import type { DayStatus } from '../../types'
-import { DAY_STATUS_META } from '../../utils/constants'
+import { DAY_STATUS_META, WEEKDAY_LABELS } from '../../utils/constants'
 import { formatDateKey, todayKey } from '../../utils/dateKey'
 
 /**
  * 首页：今日任务与奖励，数据来自 IndexedDB。
  * 奖励由 rewardEngine 从任务当前状态推导，不随点击次数累计（PRD 6.4）。
+ * 布局依据 UI 优化设计稿 01：进度环 Hero、任务卡、三分类奖励 + 获星进度。
  */
 
-type Props = {
-  onGoMine: () => void
+/** 完成时间显示（中国大陆时区，HH:mm） */
+function formatCompletedTime(iso?: string | null): string {
+  if (!iso) return ''
+  return dayjs.utc(iso).add(8, 'hour').format('HH:mm')
 }
 
-export function Home({ onGoMine }: Props) {
+/** 日期键 → 「星期X」（周一为一周开始，R2） */
+function weekdayLabelOf(key: string): string {
+  return `星期${WEEKDAY_LABELS[(dayjs.utc(key).day() + 6) % 7]}`
+}
+
+export function Home() {
   const today = useMemo(() => todayKey(), [])
   const child = useLiveQuery(() => db.childProfiles.toCollection().first(), [])
   const tasks = useLiveQuery(
@@ -89,21 +98,27 @@ export function Home({ onGoMine }: Props) {
     op()
   }
 
-  // 备份提醒（R9）：距上次备份超过 7 天时应用内提示，可延后 7 天
-  const [lastBackupAt, setLastBackupAt] = useLocalStorage('starReward.lastBackupAt', '')
-  const backupDays = useMemo(() => {
-    if (!lastBackupAt) return null
-    const elapsed = Date.now() - Date.parse(lastBackupAt)
-    if (!Number.isFinite(elapsed) || elapsed < 0) return null
-    return Math.floor(elapsed / 86_400_000)
-  }, [lastBackupAt])
-  const showBackupReminder = backupDays === null || backupDays >= 7
-
   const status = record?.dayStatus ?? 'normal'
   const result = tasks ? summarizeTasks(tasks, record?.dayBonusMinutes ?? 0) : null
   const displayComment = commentRow?.parentComment || commentRow?.autoComment || ''
   const statusMeta = DAY_STATUS_META[status]
   const loading = !child || !tasks || !record || !result
+
+  const activeCount = tasks ? tasks.filter((task) => task.status !== 'cancelled').length : 0
+  const completedCount = result?.completedCount ?? 0
+  /** Hero 进度环：完成 / 未取消任务数 */
+  const ringPercent = activeCount > 0 ? Math.round((completedCount / activeCount) * 100) : 0
+  const minutesToStar = Math.max(0, 10 - (result?.totalMinutes ?? 0))
+
+  const heroChip = result?.starEarned
+    ? '🌟 今天获得 1 颗星星！'
+    : activeCount === 0
+      ? '今天还没有任务，去「我的」添加吧'
+      : completedCount === 0
+        ? '完成 2 项任务，获得基础奖励 +5 分钟'
+        : minutesToStar > 0
+          ? `再得 ${minutesToStar} 分钟，收获 ⭐`
+          : '再完成 1 项任务，收获 ⭐'
 
   const openUndoSheet = (task: DailyTaskRow) => {
     setUndoImpact(null)
@@ -258,65 +273,59 @@ export function Home({ onGoMine }: Props) {
 
   return (
     <div className="pb-32">
-      {/* 顶部区域 */}
-      <header className="px-5 pt-8 pb-4">
-        <h1 className="text-2xl font-bold">星愿</h1>
-        <div className="mt-3 inline-block rounded-full bg-white/70 px-4 py-1.5 text-base font-semibold shadow-sm">
-          ⭐ 我的星星：{balance ?? '…'}颗
+      {/* 顶部区域：标题 + 日期 + 星星余额胶囊（设计稿 01） */}
+      <header className="px-5 pt-8 pb-3">
+        <div className="flex items-center justify-between">
+          <div>
+            <h1 className="text-2xl font-bold leading-tight tracking-tight">星愿 ✨</h1>
+            <p className="mt-1 text-xs text-muted">
+              {formatDateKey(today)} · {weekdayLabelOf(today)}
+            </p>
+          </div>
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-white px-3.5 py-1.5 text-sm font-bold shadow-[0_4px_12px_rgba(133,99,48,0.06)]">
+            ⭐ {balance ?? '…'}
+          </span>
         </div>
-        <p className="mt-3 text-lg">🌞 {child?.name ?? '小朋友'}，今天也要加油呀！</p>
-        <p className="mt-1 text-sm text-cocoa/60">{formatDateKey(today)}</p>
       </header>
 
-      {/* 备份提醒横幅（R9） */}
-      {showBackupReminder && (
-        <div className="mx-5 mb-4 rounded-3xl bg-softpink p-4 shadow-sm">
-          <p className="text-sm font-semibold">
-            💾 {backupDays === null ? '还没有备份过数据' : `已 ${backupDays} 天未备份数据`}
-          </p>
-          <p className="mt-1 text-xs text-cocoa/60">
-            数据保存在本机浏览器（IndexedDB），清理浏览器数据可能造成丢失，建议定期导出备份。
-          </p>
-          <div className="mt-2 flex gap-2">
-            <button
-              type="button"
-              onClick={() => setLastBackupAt(new Date().toISOString())}
-              className="flex-1 rounded-2xl bg-white py-2 text-xs font-bold text-cocoa/60 shadow-sm"
+      <main className="px-5">
+        {/* 今日进度 Hero（进度环 + 获星提示） */}
+        <div className="flex items-center gap-3.5 rounded-[26px] border border-[#F7D98A] bg-gradient-to-br from-sun-soft via-sun to-sun p-3.5 shadow-[0_10px_22px_rgba(230,170,50,0.18)]">
+          <div
+            className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full"
+            style={{
+              background: `conic-gradient(#ffffff 0 ${ringPercent}%, rgba(255,255,255,0.38) ${ringPercent}% 100%)`,
+            }}
+          >
+            <div className="flex h-[50px] w-[50px] flex-col items-center justify-center rounded-full bg-[#FFDA82]">
+              <b className="text-[17px] leading-none">
+                {completedCount}/{activeCount}
+              </b>
+              <span className="mt-0.5 text-[10px] text-[#8A6412]">已完成</span>
+            </div>
+          </div>
+          <div className="min-w-0">
+            <h3 className="text-lg font-bold">早上好，{child?.name}！</h3>
+            <p className="text-[13px] text-[#7A591C]">今天也要加油呀 🌞</p>
+            <span
+              className={`mt-1.5 inline-block rounded-full bg-white px-2.5 py-1 text-[11px] font-bold text-[#9A6A12] ${
+                celebrate ? 'animate-pop' : ''
+              }`}
             >
-              7 天后再提醒
-            </button>
-            <button
-              type="button"
-              onClick={onGoMine}
-              className="flex-1 rounded-2xl bg-sun py-2 text-xs font-bold text-cocoa shadow"
-            >
-              去备份
-            </button>
+              {heroChip}
+            </span>
           </div>
         </div>
-      )}
 
-      <main className="px-5">
         {/* 今日任务区域 */}
-        <section>
-          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-base font-bold">今日任务</h2>
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={() => setTempSheetOpen(true)}
-                className="rounded-full bg-white/70 px-3 py-1 text-xs shadow-sm"
-              >
-                + ✨ 临时任务
-              </button>
-              <button
-                type="button"
-                onClick={() => setStatusSheetOpen(true)}
-                className="rounded-full bg-white/70 px-3 py-1 text-xs shadow-sm"
-              >
-                {statusMeta.emoji} {statusMeta.label}
-              </button>
-            </div>
+        <section className="mt-4">
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2 px-0.5">
+            <h2 className="text-lg font-bold">
+              今日任务
+              <span className="ml-2 text-xs font-normal text-muted">
+                {completedCount}/{activeCount} 已完成 · {statusMeta.emoji} {statusMeta.label}
+              </span>
+            </h2>
           </div>
 
           {loading ? (
@@ -325,7 +334,7 @@ export function Home({ onGoMine }: Props) {
             </Card>
           ) : (
             <>
-              <div className="flex flex-col gap-3">
+              <div className="flex flex-col gap-2.5">
                 {tasks!.map((task) => {
                   const cancelled = task.status === 'cancelled'
                   const done = task.status === 'done'
@@ -335,59 +344,66 @@ export function Home({ onGoMine }: Props) {
                   return (
                     <div
                       key={task.id}
-                      className={`flex items-center gap-3 rounded-3xl p-4 text-left shadow-sm transition-colors ${
+                      className={`flex items-center gap-3 rounded-[20px] border p-3 shadow-[0_4px_12px_rgba(133,99,48,0.06)] transition-colors ${
                         cancelled
-                          ? 'bg-white/40 opacity-60'
+                          ? 'border-line bg-white/50 opacity-60'
                           : done
-                            ? 'bg-softgreen/40'
-                            : 'bg-white/80'
+                            ? 'border-[#DFF2E7] bg-softgreen/60'
+                            : 'border-[#F5EADA] bg-white'
                       }`}
                     >
-                      <span className="text-3xl">{task.emoji}</span>
-                      <span className="flex-1">
-                        <span className="block font-semibold">
-                          {task.name}
+                      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-softblue text-[22px]">
+                        {task.emoji}
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="flex items-center gap-1.5 text-base font-semibold leading-snug">
+                          <span className="truncate">{task.name}</span>
                           {task.source === 'temp' && (
-                            <span className="ml-1 rounded-full bg-softpink px-2 py-0.5 text-[10px] font-normal">
+                            <span className="shrink-0 rounded-md bg-softpink px-1.5 py-0.5 text-[10px] font-bold text-[#B95C42]">
                               临时
                             </span>
                           )}
                           {cancelled && (
-                            <span className="ml-1 text-xs font-normal text-cocoa/40">已取消</span>
+                            <span className="shrink-0 text-xs font-normal text-muted">已取消</span>
                           )}
                         </span>
-                        <span className="block text-sm text-cocoa/60">{minutes}分钟</span>
+                        <span className="mt-0.5 block text-xs text-muted">
+                          {done
+                            ? `+${minutes} 分钟 · ${formatCompletedTime(task.completedAt)} 完成`
+                            : `+${minutes} 分钟 · 待完成`}
+                        </span>
                       </span>
                       {!done && !cancelled && (
-                        <span className="flex flex-col items-center gap-1">
+                        <span className="flex shrink-0 flex-col items-center gap-1">
                           <button
                             type="button"
                             onClick={() => void handleComplete(task)}
                             disabled={busy}
-                            className="rounded-full bg-sun px-6 py-2 text-sm font-bold text-cocoa shadow disabled:opacity-60"
+                            className="rounded-full bg-sun px-4 py-2 text-[13px] font-extrabold text-[#5B3E12] shadow-[0_3px_0_#E3A52E] disabled:opacity-60"
                           >
-                            完成
+                            完成 ✓
                           </button>
                           <button
                             type="button"
                             onClick={() => requireParent(() => void handleCancel(task))}
                             disabled={busy}
-                            className="text-[10px] text-cocoa/40"
+                            className="text-[10px] text-muted underline underline-offset-2"
                           >
                             取消任务
                           </button>
                         </span>
                       )}
                       {done && (
-                        <span className="flex flex-col items-center gap-1">
-                          <span className="rounded-full bg-softgreen px-4 py-2 text-sm font-bold text-green-700">
-                            ✓ 已完成
+                        <span className="flex shrink-0 flex-col items-center gap-1">
+                          <span className="flex h-7 w-7 items-center justify-center rounded-full bg-mint text-sm font-extrabold text-white">
+                            ✓
                           </span>
-                          <span className="flex gap-2 text-[10px] text-cocoa/40">
+                          <span className="flex gap-2 text-[10px] text-muted">
                             <button
                               type="button"
                               onClick={() => requireParent(() => openRewardSheet(task))}
                               disabled={busy}
+                              className="underline underline-offset-2"
                             >
                               +奖励
                             </button>
@@ -395,6 +411,7 @@ export function Home({ onGoMine }: Props) {
                               type="button"
                               onClick={() => requireParent(() => openUndoSheet(task))}
                               disabled={busy}
+                              className="underline underline-offset-2"
                             >
                               撤销
                             </button>
@@ -406,7 +423,7 @@ export function Home({ onGoMine }: Props) {
                           type="button"
                           onClick={() => requireParent(() => void handleRestore(task))}
                           disabled={busy}
-                          className="rounded-full bg-white px-4 py-2 text-xs text-cocoa/60 shadow-sm"
+                          className="shrink-0 rounded-full border border-line bg-white px-4 py-2 text-xs font-bold text-cocoa/60 shadow-sm"
                         >
                           恢复
                         </button>
@@ -422,84 +439,117 @@ export function Home({ onGoMine }: Props) {
                   </Card>
                 )}
               </div>
-              <p className="mt-2 text-xs text-cocoa/50">
-                点击「完成」按钮即可完成；撤销、取消与调整奖励需要家长确认
-              </p>
+              <div className="mt-2 flex items-center justify-between px-0.5">
+                <p className="text-[11px] text-muted">撤销、取消与调整奖励需要家长确认</p>
+                <button
+                  type="button"
+                  onClick={() => setTempSheetOpen(true)}
+                  className="text-xs font-bold text-[#8A6412] underline underline-offset-2"
+                >
+                  ＋ 临时任务
+                </button>
+              </div>
             </>
           )}
         </section>
 
-        {/* 今日奖励区域（三分类：基础 / 任务 / 当天奖励，R19） */}
-        <section className="mt-5">
+        {/* 今日奖励区域（三分类：基础 / 任务 / 当天奖励，R19）+ 获星进度 */}
+        <section className="mt-4">
           <Card>
-            <div className="mb-3 flex items-center justify-between">
-              <h2 className="text-base font-bold">今日奖励</h2>
-              <button
-                type="button"
-                onClick={() => requireParent(() => setDayBonusSheetOpen(true))}
-                className="rounded-full bg-white px-3 py-1 text-xs shadow-sm"
-              >
-                ⚡ 当天奖励
-              </button>
+            <div className="mb-2.5 flex items-center justify-between">
+              <h2 className="text-lg font-bold">今日奖励</h2>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setStatusSheetOpen(true)}
+                  className="rounded-full border border-line bg-white px-3 py-1.5 text-xs font-semibold shadow-sm"
+                >
+                  {statusMeta.emoji} {statusMeta.label}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => requireParent(() => setDayBonusSheetOpen(true))}
+                  className="rounded-full bg-sun px-3 py-1.5 text-xs font-bold text-[#5B3E12] shadow-sm"
+                >
+                  ⚡ 当天奖励
+                </button>
+              </div>
             </div>
             <div className="flex flex-col gap-2">
               <div className="flex items-center gap-3 rounded-2xl bg-softblue px-3 py-2.5">
                 <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white text-lg">
                   🏆
                 </span>
-                <span className="flex-1 text-sm">
-                  <span className="block font-semibold">基础奖励</span>
-                  <span className="block text-xs text-cocoa/50">完成 2 项及以上 +5 分钟</span>
+                <span className="flex-1">
+                  <span className="block text-sm font-bold leading-tight">基础奖励</span>
+                  <span className="block text-xs text-muted">完成 2 项及以上 +5 分钟</span>
                 </span>
-                <span className="shrink-0 text-base font-bold">{result?.baseBonusMinutes ?? 0}分钟</span>
+                <span className="shrink-0 text-lg font-extrabold">
+                  {result?.baseBonusMinutes ?? 0}′
+                </span>
               </div>
               <div className="flex items-center gap-3 rounded-2xl bg-softgreen px-3 py-2.5">
                 <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white text-lg">
                   ✅
                 </span>
-                <span className="flex-1 text-sm">
-                  <span className="block font-semibold">任务时长</span>
-                  <span className="block text-xs text-cocoa/50">每项基础 2 分钟 + 任务奖励</span>
+                <span className="flex-1">
+                  <span className="block text-sm font-bold leading-tight">任务时长</span>
+                  <span className="block text-xs text-muted">每项基础 2 分钟 + 任务奖励</span>
                 </span>
-                <span className="shrink-0 text-base font-bold">{result?.taskMinutes ?? 0}分钟</span>
+                <span className="shrink-0 text-lg font-extrabold">{result?.taskMinutes ?? 0}′</span>
               </div>
-              <div className="flex items-center gap-3 rounded-2xl bg-sun/40 px-3 py-2.5">
+              <div className="flex items-center gap-3 rounded-2xl bg-sun-soft px-3 py-2.5">
                 <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white text-lg">
                   ⚡
                 </span>
-                <span className="flex-1 text-sm">
-                  <span className="block font-semibold">当天奖励</span>
-                  <span className="block text-xs text-cocoa/50">表现优异额外奖励（最多 5 分钟）</span>
+                <span className="flex-1">
+                  <span className="block text-sm font-bold leading-tight">当天奖励</span>
+                  <span className="block text-xs text-muted">表现优异额外奖励（最多 5 分钟）</span>
                 </span>
-                <span className="shrink-0 text-base font-bold">{result?.dayBonusMinutes ?? 0}分钟</span>
+                <span className="shrink-0 text-lg font-extrabold">
+                  {result?.dayBonusMinutes ?? 0}′
+                </span>
               </div>
             </div>
-            <div className="mt-3 flex items-center justify-between border-t border-cocoa/10 pt-3">
+            <div className="mt-3 flex items-center justify-between border-t border-line pt-3">
               <span className="text-base font-bold">今日总奖励</span>
-              <span className="text-xl font-bold">{result?.totalMinutes ?? 0}分钟</span>
+              <span className="text-xl font-extrabold">{result?.totalMinutes ?? 0}分钟</span>
             </div>
-            {result && result.starEarned === 1 && (
-              <p className={`mt-2 text-center text-lg ${celebrate ? 'animate-pop' : ''}`}>
+            {result && result.starEarned === 1 ? (
+              <p className={`mt-2 text-center text-base font-bold text-[#A8700C] ${celebrate ? 'animate-pop' : ''}`}>
                 🌟 恭喜获得一颗星星！
               </p>
-            )}
+            ) : activeCount > 0 ? (
+              <div className="mt-2.5">
+                <p className="mb-1.5 text-center text-xs text-cocoa/70">
+                  🌟 再得 <b>{minutesToStar} 分钟</b>，就能获得今天的星星
+                </p>
+                <ProgressBar value={result?.totalMinutes ?? 0} max={10} />
+              </div>
+            ) : null}
           </Card>
         </section>
 
         {/* 成长鼓励区域（自动点评 + 家长编辑，PRD 第十一章） */}
-        <section className="mt-5">
+        <section className="mt-4">
           <Card>
             <div className="mb-2 flex items-center justify-between">
-              <h2 className="text-base font-bold">成长鼓励</h2>
+              <h2 className="text-lg font-bold">成长鼓励</h2>
               <button
                 type="button"
                 onClick={openCommentEdit}
-                className="rounded-full bg-white px-3 py-1 text-xs shadow-sm"
+                className="rounded-full border border-line bg-white px-3 py-1.5 text-xs font-semibold shadow-sm"
               >
                 编辑点评
               </button>
             </div>
-            <p>{displayComment}</p>
+            <div className="flex items-start gap-2.5">
+              <span className="text-xl">🌈</span>
+              <div>
+                <p className="text-sm leading-relaxed">{displayComment}</p>
+                <p className="mt-1 text-[10px] text-muted">自动点评 · 家长可编辑</p>
+              </div>
+            </div>
           </Card>
         </section>
       </main>
@@ -525,14 +575,14 @@ export function Home({ onGoMine }: Props) {
           <button
             type="button"
             onClick={() => setUndoTask(null)}
-            className="flex-1 rounded-2xl bg-white py-3 font-bold text-cocoa/60 shadow-sm"
+            className="flex-1 rounded-full bg-white py-3 font-bold text-cocoa/60 shadow-sm"
           >
             取消
           </button>
           <button
             type="button"
             onClick={() => void confirmUndo()}
-            className="flex-1 rounded-2xl bg-sun py-3 font-bold text-cocoa shadow"
+            className="flex-1 rounded-full bg-sun py-3 font-bold text-[#5B3E12] shadow-[0_3px_0_#E3A52E]"
           >
             {undoImpact?.revokesStar && undoImpact.balanceAfterRevocation < 0
               ? '撤销并确认修正'
@@ -549,14 +599,14 @@ export function Home({ onGoMine }: Props) {
           value={tempName}
           onChange={(e) => setTempName(e.target.value)}
           placeholder="例如：帮妈妈浇花"
-          className="w-full rounded-2xl bg-white px-4 py-3 text-cocoa shadow-sm outline-none placeholder:text-cocoa/40"
+          className="w-full rounded-2xl border border-line bg-white px-4 py-3 text-cocoa shadow-sm outline-none placeholder:text-cocoa/40"
         />
         <p className="mt-3 text-xs text-cocoa/50">完成时再确认奖励时长</p>
         <button
           type="button"
           onClick={() => void handleAddTemp()}
           disabled={busy || !tempName.trim()}
-          className="mt-4 w-full rounded-2xl bg-sun py-3 font-bold text-cocoa shadow disabled:opacity-50"
+          className="mt-4 w-full rounded-full bg-sun py-3 font-bold text-[#5B3E12] shadow-[0_3px_0_#E3A52E] disabled:opacity-50"
         >
           添加任务
         </button>
@@ -569,13 +619,13 @@ export function Home({ onGoMine }: Props) {
           onChange={(e) => setCommentText(e.target.value)}
           rows={4}
           placeholder="写给孩子的话…"
-          className="w-full rounded-2xl bg-white px-4 py-3 text-cocoa shadow-sm outline-none placeholder:text-cocoa/40"
+          className="w-full rounded-2xl border border-line bg-white px-4 py-3 text-cocoa shadow-sm outline-none placeholder:text-cocoa/40"
         />
         <button
           type="button"
           onClick={() => void saveComment()}
           disabled={busy}
-          className="mt-4 w-full rounded-2xl bg-sun py-3 font-bold text-cocoa shadow disabled:opacity-60"
+          className="mt-4 w-full rounded-full bg-sun py-3 font-bold text-[#5B3E12] shadow-[0_3px_0_#E3A52E] disabled:opacity-60"
         >
           保存点评
         </button>
@@ -591,8 +641,8 @@ export function Home({ onGoMine }: Props) {
                 key={item}
                 type="button"
                 onClick={() => void handleStatusChange(item)}
-                className={`flex items-center gap-3 rounded-2xl px-4 py-3 text-left shadow-sm ${
-                  status === item ? 'bg-sun/60' : 'bg-white'
+                className={`flex items-center gap-3 rounded-2xl border px-4 py-3 text-left shadow-sm ${
+                  status === item ? 'border-sun bg-sun-soft' : 'border-line bg-white'
                 }`}
               >
                 <span className="text-xl">{meta.emoji}</span>
@@ -621,10 +671,10 @@ export function Home({ onGoMine }: Props) {
               type="button"
               onClick={() => void handleSetDayBonus(minutes)}
               disabled={busy}
-              className={`rounded-2xl py-3 text-sm font-bold shadow-sm disabled:opacity-60 ${
+              className={`rounded-2xl border py-3 text-sm font-bold shadow-sm disabled:opacity-60 ${
                 (record?.dayBonusMinutes ?? 0) === minutes
-                  ? 'bg-sun text-cocoa'
-                  : 'bg-white text-cocoa/60'
+                  ? 'border-sun bg-sun text-[#5B3E12]'
+                  : 'border-line bg-white text-cocoa/60'
               }`}
             >
               {minutes} 分钟
@@ -650,14 +700,14 @@ export function Home({ onGoMine }: Props) {
           <button
             type="button"
             onClick={() => setDayBonusCorrection(null)}
-            className="flex-1 rounded-2xl bg-white py-3 font-bold text-cocoa/60 shadow-sm"
+            className="flex-1 rounded-full bg-white py-3 font-bold text-cocoa/60 shadow-sm"
           >
             取消
           </button>
           <button
             type="button"
             onClick={() => void confirmDayBonusCorrection()}
-            className="flex-1 rounded-2xl bg-sun py-3 font-bold text-cocoa shadow"
+            className="flex-1 rounded-full bg-sun py-3 font-bold text-[#5B3E12] shadow-[0_3px_0_#E3A52E]"
           >
             确认修正
           </button>

@@ -5,7 +5,13 @@ type Props = {
   className?: string
 }
 
-/** 卡片容器（PRD 4.1 卡片式布局） */
+/** 卡片容器：22px 圆角 + 1px 描边 + 统一阴影（设计系统 Token） */
 export function Card({ children, className = '' }: Props) {
-  return <div className={`rounded-3xl bg-white/80 p-4 shadow-sm ${className}`}>{children}</div>
+  return (
+    <div
+      className={`rounded-[22px] border border-line bg-white p-4 shadow-[0_4px_12px_rgba(133,99,48,0.06)] ${className}`}
+    >
+      {children}
+    </div>
+  )
 }

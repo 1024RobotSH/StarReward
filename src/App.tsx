@@ -64,7 +64,7 @@ function App() {
 
   return (
     <div className="mx-auto min-h-dvh w-full max-w-md bg-cream text-cocoa">
-      {tab === 'home' && <Home onGoMine={() => handleTabChange('mine')} />}
+      {tab === 'home' && <Home />}
       {tab === 'journal' && <Journal />}
       {tab === 'gifts' && <Gifts />}
       {tab === 'mine' && <Settings />}

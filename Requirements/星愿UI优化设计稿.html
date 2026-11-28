@@ -1,0 +1,498 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>星愿 · UI 优化设计稿 v1.0</title>
+<style>
+:root{
+  --bg:#FFF9F0; --surface:#FFFFFF; --ink:#4A3826; --muted:#A08E78;
+  --yellow:#FFC94A; --yellow-deep:#F2A93B; --yellow-soft:#FFF1C9;
+  --coral:#FF8A6B; --coral-soft:#FFE7DF;
+  --mint:#79D3AE; --mint-soft:#E3F7EE;
+  --sky:#8FC8F5; --sky-soft:#E6F2FF;
+  --lav:#B8A6F5; --lav-soft:#EFEAFF;
+  --line:#F1E6D5; --radius:22px;
+  --shadow:0 10px 26px rgba(133,99,48,.09);
+  --shadow-sm:0 4px 12px rgba(133,99,48,.06);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;background:#F6F1E8;color:var(--ink);line-height:1.5;-webkit-font-smoothing:antialiased}
+.page{max-width:1480px;margin:0 auto;padding:48px 32px 80px}
+.page-head{margin-bottom:34px}
+.eyebrow{display:inline-block;font-size:13px;font-weight:700;letter-spacing:2px;color:var(--yellow-deep);background:#FFF3D6;padding:6px 14px;border-radius:999px;margin-bottom:14px}
+h1{font-size:38px;line-height:1.2;letter-spacing:-1px;margin-bottom:10px}
+.page-head p{font-size:16px;color:#7E6F5C;max-width:760px}
+.section-title{display:flex;align-items:center;gap:12px;font-size:22px;margin:44px 0 18px}
+.section-title .bar{width:5px;height:24px;border-radius:3px;background:var(--yellow)}
+.section-title small{font-size:13px;font-weight:400;color:var(--muted);margin-left:auto}
+
+/* 问题诊断 */
+.problem-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.problem-card{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:20px;box-shadow:var(--shadow-sm)}
+.problem-card .tag{font-size:12px;font-weight:700;color:var(--coral);background:var(--coral-soft);padding:3px 10px;border-radius:999px;display:inline-block;margin-bottom:10px}
+.problem-card h3{font-size:16px;margin-bottom:7px}
+.problem-card p{font-size:13px;color:#7E6F5C}
+.problem-card b{color:var(--ink);background:#FFF1C9;padding:0 3px;border-radius:3px}
+
+/* 设计系统 */
+.token-panel{background:var(--surface);border:1px solid var(--line);border-radius:22px;padding:24px;box-shadow:var(--shadow-sm)}
+.token-row{margin-bottom:22px}
+.token-row:last-child{margin-bottom:0}
+.token-label{font-size:13px;font-weight:700;color:#7E6F5C;margin-bottom:10px}
+.swatches{display:flex;flex-wrap:wrap;gap:10px}
+.swatch{width:104px;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:#fff}
+.swatch .color{height:44px}
+.swatch .meta{padding:7px 9px;font-size:11px;line-height:1.35}
+.swatch .meta b{display:block;font-size:12px}
+.swatch .meta span{color:var(--muted)}
+.type-row{display:flex;gap:26px;align-items:baseline;flex-wrap:wrap}
+.type-row div{display:flex;flex-direction:column;gap:2px}
+.type-row span{font-size:11px;color:var(--muted)}
+.comp-row{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.btn-demo{background:var(--yellow);color:#5B3E12;font-size:14px;font-weight:700;border:none;border-radius:999px;padding:11px 24px;box-shadow:0 4px 0 #E4A62F}
+.btn-demo.ghost{background:#fff;border:1.5px solid var(--yellow);box-shadow:none}
+.btn-demo.disabled{background:#EFE7DC;color:#A99B8A;box-shadow:none}
+.pill-demo{display:inline-flex;background:#F6EFE3;border-radius:999px;padding:4px;gap:2px}
+.pill-demo i{font-style:normal;font-size:13px;padding:7px 16px;border-radius:999px;color:var(--muted)}
+.pill-demo i.on{background:#fff;color:var(--ink);font-weight:700;box-shadow:var(--shadow-sm)}
+.star-demo{display:inline-flex;align-items:center;gap:6px;background:var(--yellow-soft);color:#8A6412;font-weight:700;font-size:14px;padding:8px 14px;border-radius:999px}
+.tag-demo{font-size:12px;font-weight:700;padding:5px 10px;border-radius:8px;background:var(--mint-soft);color:#337D5D}
+.tag-demo.blue{background:var(--sky-soft);color:#3F7CAE}
+.tag-demo.orange{background:var(--coral-soft);color:#B95C42}
+
+/* 手机稿 */
+.phones{display:grid;grid-template-columns:repeat(3,390px);gap:34px 30px;justify-content:center}
+.phone-block{display:flex;flex-direction:column;align-items:center}
+.phone-block>h3{font-size:17px;margin-bottom:12px;display:flex;align-items:center;gap:8px}
+.phone-block>h3 em{font-style:normal;font-size:12px;font-weight:700;color:#8A6412;background:var(--yellow-soft);padding:3px 9px;border-radius:999px}
+.phone{width:390px;height:844px;border:8px solid #302B25;border-radius:46px;overflow:hidden;background:var(--bg);box-shadow:0 22px 45px rgba(70,50,25,.18);position:relative;flex:none}
+.screen{position:relative;height:100%;overflow:hidden;background:var(--bg)}
+.status{height:42px;display:flex;align-items:center;justify-content:space-between;padding:0 26px;font-size:14px;font-weight:700;color:#3E3225}
+.status .icons{display:flex;gap:5px;align-items:center}
+.stitle{padding:8px 20px 12px;display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.stitle h2{font-size:27px;line-height:1.15;letter-spacing:-.5px}
+.stitle .sub{font-size:13px;color:var(--muted);margin-top:3px}
+.seg{display:inline-flex;background:#F3EBDD;border-radius:999px;padding:4px;box-shadow:inset 0 1px 2px rgba(120,90,50,.05);flex:none}
+.seg span{font-size:13px;padding:7px 12px;border-radius:999px;color:var(--muted);white-space:nowrap}
+.seg span.on{background:#fff;color:#5B3E12;font-weight:700;box-shadow:0 2px 6px rgba(120,90,50,.12)}
+.seg.ghost{background:transparent;padding:0;gap:8px}
+.seg.ghost span{background:#F3EBDD;padding:6px 12px}
+.seg.ghost span.on{background:var(--yellow);color:#5B3E12}
+.content{padding:0 16px 96px;display:flex;flex-direction:column;gap:12px}
+.card{background:var(--surface);border:1px solid #F5EADA;border-radius:var(--radius);box-shadow:var(--shadow-sm);padding:16px}
+.card.tight{padding:13px 15px}
+.sec-head{display:flex;align-items:center;justify-content:space-between;margin:4px 2px -2px}
+.sec-head h3{font-size:18px}
+.sec-head .hint{font-size:12px;color:var(--muted)}
+.icon-btn{width:34px;height:34px;border-radius:50%;background:#fff;border:1px solid var(--line);display:flex;align-items:center;justify-content:center;color:#8A7A66;font-size:15px;box-shadow:var(--shadow-sm)}
+
+/* 首页 */
+.home-hero{background:linear-gradient(135deg,#FFE9A8,#FFD36C);border:1px solid #F7D98A;border-radius:26px;padding:16px;display:flex;align-items:center;gap:14px;box-shadow:0 10px 22px rgba(230,170,50,.18)}
+.ring{width:74px;height:74px;border-radius:50%;background:conic-gradient(#fff 0 66%,rgba(255,255,255,.38) 66% 100%);display:flex;align-items:center;justify-content:center;flex:none}
+.ring .inner{width:58px;height:58px;border-radius:50%;background:#FFDA82;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.ring .inner b{font-size:20px;line-height:1}
+.ring .inner span{font-size:10px;color:#8A6412}
+.hero-txt h3{font-size:18px;margin-bottom:4px}
+.hero-txt p{font-size:13px;color:#7A591C}
+.hero-txt .chip{margin-top:7px;display:inline-block;font-size:11px;font-weight:700;background:#fff;color:#9A6A12;padding:3px 9px;border-radius:999px}
+.star-pill{display:inline-flex;align-items:center;gap:5px;background:#fff;border:1px solid var(--line);border-radius:999px;padding:7px 12px;font-size:14px;font-weight:700;box-shadow:var(--shadow-sm)}
+.task{display:flex;align-items:center;gap:11px;background:var(--surface);border:1px solid #F5EADA;border-radius:20px;padding:12px;box-shadow:var(--shadow-sm)}
+.task .emoji{width:44px;height:44px;border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:23px;flex:none}
+.task .body{flex:1;min-width:0}
+.task .body h4{font-size:16px;display:flex;align-items:center;gap:6px}
+.task .body p{font-size:12px;color:var(--muted);margin-top:2px}
+.task .check{width:28px;height:28px;border-radius:50%;background:var(--mint);color:#fff;display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:800;flex:none}
+.done-btn{background:var(--yellow);border:none;border-radius:999px;padding:10px 15px;font-size:13px;font-weight:800;color:#5B3E12;box-shadow:0 3px 0 #E3A52E;flex:none}
+.undo{font-size:11px;color:var(--muted);text-decoration:underline;flex:none}
+.reward-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}
+.reward-grid div{background:#FBF6ED;border-radius:14px;padding:9px;text-align:center}
+.reward-grid span{display:block;font-size:11px;color:var(--muted)}
+.reward-grid b{font-size:19px}
+.reward-note{display:flex;align-items:center;gap:8px;font-size:12px;color:#7E6F5C}
+.progress{height:9px;border-radius:99px;background:#F1E7D7;overflow:hidden;margin-top:8px}
+.progress i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,var(--yellow),var(--yellow-deep))}
+.comment{display:flex;gap:10px;align-items:flex-start;font-size:13px}
+.comment .bubble{font-size:20px}
+.backup-mini{display:flex;align-items:center;gap:8px;background:#FFF0EC;border:1px solid #FFE0D7;border-radius:14px;padding:9px 12px;font-size:11px;color:#A96551}
+.backup-mini b{margin-left:auto;color:#B5563B;text-decoration:underline;font-size:11px}
+
+/* 日历 */
+.cal-card{padding:14px}
+.cal-nav{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+.cal-nav b{font-size:17px}
+.cal-nav .month-chip{font-size:11px;color:#8A6412;background:var(--yellow-soft);border-radius:999px;padding:4px 9px;font-weight:700}
+.weekdays{display:grid;grid-template-columns:repeat(7,1fr);text-align:center;font-size:11px;color:var(--muted);margin-bottom:4px}
+.days{display:grid;grid-template-columns:repeat(7,1fr);gap:2px 0}
+.day{height:50px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;border-radius:14px;position:relative}
+.day .n{font-size:15px;font-weight:700}
+.day .m{font-size:9px;color:var(--muted);line-height:1}
+.day.has .m{color:#C08B26}
+.day.future{opacity:.38}
+.day.today{background:var(--yellow);box-shadow:0 4px 10px rgba(230,170,50,.35)}
+.day.today .n,.day.today .m{color:#fff}
+.day.today:after{content:"";position:absolute;bottom:4px;width:4px;height:4px;border-radius:50%;background:#fff}
+.legend{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;padding-top:10px;border-top:1px dashed var(--line)}
+.legend span{font-size:10px;color:#7E6F5C;background:#FBF6ED;border-radius:999px;padding:4px 7px}
+.detail-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:9px}
+.detail-head b{font-size:15px}
+.detail-chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:11px}
+.detail-chips span{font-size:11px;background:#FBF6ED;border-radius:8px;padding:5px 8px;color:#7E6F5C;font-weight:600}
+.detail-chips span.hl{background:var(--yellow-soft);color:#8A6412}
+.link-btn{width:100%;border:1.5px solid var(--yellow);background:#fff;border-radius:999px;padding:9px;font-size:13px;font-weight:700;color:#8A6412}
+
+/* 统计 */
+.stat-grid{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.stat{background:#FBF6ED;border-radius:16px;padding:12px}
+.stat .t{font-size:11px;color:var(--muted);display:flex;align-items:center;gap:5px}
+.stat .v{font-size:25px;font-weight:800;line-height:1.25}
+.stat .v small{font-size:12px;font-weight:600}
+.stat.main{background:linear-gradient(135deg,#FFE9A8,#FFD36C)}
+.stat.main .t{color:#7A591C}
+.chart-card h4,.line-card h4{font-size:14px;margin-bottom:4px}
+.chart-card .cap,.line-card .cap{font-size:11px;color:var(--muted);margin-bottom:12px}
+.bars{height:96px;display:flex;align-items:flex-end;justify-content:space-between;gap:6px;border-bottom:1px solid var(--line);padding:0 4px}
+.bar-col{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:5px}
+.bar{width:100%;max-width:26px;height:4px;border-radius:6px 6px 2px 2px;background:#EDE2D1}
+.bar.on{background:linear-gradient(180deg,var(--yellow),var(--yellow-deep))}
+.bar.mid{height:38%;background:#FFDD8A}
+.bar.full{height:72%;background:linear-gradient(180deg,var(--yellow),var(--yellow-deep))}
+.bar-labels{display:flex;justify-content:space-between;padding:6px 4px 0;font-size:10px;color:var(--muted)}
+.bar-labels span{flex:1;text-align:center}
+.bar-labels span.hot{color:#A8700C;font-weight:700}
+.streak{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:700;color:#A8700C;background:var(--yellow-soft);padding:5px 10px;border-radius:999px;margin-top:10px}
+.mini-months{display:flex;align-items:flex-end;gap:5px;height:52px;margin-top:4px}
+.mini-months div{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:4px}
+.mini-months i{width:100%;height:4px;background:#EFE4D2;border-radius:4px 4px 0 0}
+.mini-months i.on{height:70%;background:var(--yellow)}
+.mini-months small{font-size:8px;color:var(--muted)}
+.line-card{position:relative}
+.line-svg{width:100%;height:74px}
+
+/* 礼物 */
+.gift-hero{background:linear-gradient(135deg,#FFE59A,#FFC95D 55%,#FFB26B);border:1px solid #F8CF84;border-radius:26px;padding:18px;box-shadow:0 12px 26px rgba(230,165,55,.22);position:relative;overflow:hidden}
+.gift-hero:before{content:"";position:absolute;width:180px;height:180px;border-radius:50%;background:rgba(255,255,255,.22);right:-70px;top:-70px}
+.gift-hero .label{font-size:12px;color:#7A591C;font-weight:700}
+.gift-hero .num{font-size:52px;font-weight:900;line-height:1.1;color:#fff;text-shadow:0 2px 0 rgba(160,105,20,.15)}
+.gift-hero .num small{font-size:17px;margin-left:5px;font-weight:700}
+.gift-hero .foot{font-size:11px;color:#7A591C;margin-top:2px}
+.gift-hero .big-star{position:absolute;right:22px;top:24px;font-size:58px;filter:drop-shadow(0 5px 5px rgba(170,110,20,.2))}
+.adjust{position:absolute;right:14px;bottom:14px;background:rgba(255,255,255,.85);border-radius:999px;padding:5px 10px;font-size:11px;font-weight:700;color:#8A6412}
+.gift-goal h4{font-size:16px;display:flex;align-items:center;gap:8px}
+.gift-goal .target{font-size:11px;color:#7E6F5C;margin:6px 0 12px}
+.milestones{display:flex;justify-content:space-between;font-size:10px;color:var(--muted);margin-top:5px}
+.gift-goal .need{font-size:14px;font-weight:700;color:#B26B18;margin-top:11px}
+.gift-goal .need b{font-size:20px}
+.cta{width:100%;border:none;border-radius:999px;padding:13px;font-size:15px;font-weight:800;margin-top:12px}
+.cta.off{background:#EFE7DC;color:#A99B8A}
+.cta.on{background:var(--yellow);color:#5B3E12;box-shadow:0 4px 0 #E3A52E}
+.empty{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:12px;padding:6px 2px}
+.empty .e-ico{width:40px;height:40px;border-radius:12px;background:#FBF6ED;display:flex;align-items:center;justify-content:center;font-size:20px}
+.ledger{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line)}
+.ledger:first-of-type{border-top:none}
+.ledger .e{width:36px;height:36px;border-radius:12px;background:var(--yellow-soft);display:flex;align-items:center;justify-content:center;font-size:18px;flex:none}
+.ledger .t{flex:1}
+.ledger .t b{font-size:13px;display:block}
+.ledger .t span{font-size:10px;color:var(--muted)}
+.ledger .amt{font-size:14px;font-weight:800;color:#3E9B72}
+
+/* 我的 */
+.profile{display:flex;align-items:center;gap:12px}
+.avatar{width:58px;height:58px;border-radius:20px;background:linear-gradient(135deg,#FFE1A8,#FFC15E);display:flex;align-items:center;justify-content:center;font-size:32px;flex:none}
+.profile h4{font-size:19px}
+.profile p{font-size:11px;color:var(--muted)}
+.profile .chev{margin-left:auto;color:var(--muted)}
+.parent-card{background:linear-gradient(120deg,#EFEAFF,#E4F3FF);border:1px solid #DDD6FA;border-radius:20px;padding:14px;display:flex;gap:11px;align-items:center}
+.parent-card .pi{width:40px;height:40px;border-radius:13px;background:#fff;display:flex;align-items:center;justify-content:center;font-size:20px;flex:none}
+.parent-card h4{font-size:15px}
+.parent-card p{font-size:11px;color:#726992}
+.parent-card .pin{margin-left:auto;font-size:10px;font-weight:700;background:#fff;color:#6C5EA8;border-radius:999px;padding:4px 8px;white-space:nowrap}
+.set-row{display:flex;align-items:center;gap:11px;padding:11px 2px;border-bottom:1px solid var(--line)}
+.set-row:last-child{border-bottom:none}
+.set-row .si{width:34px;height:34px;border-radius:11px;display:flex;align-items:center;justify-content:center;font-size:17px;flex:none}
+.set-row b{font-size:14px}
+.set-row .lock{font-size:10px;color:#9C8AB0;background:#F3EFFB;padding:2px 6px;border-radius:6px;margin-left:6px}
+.set-row .chev{margin-left:auto;color:#C9B9A4}
+.about{font-size:11px;color:var(--muted);line-height:1.75}
+.about b{color:#7E6F5C;font-size:13px}
+
+/* 底部导航 */
+.tabbar{position:absolute;left:0;right:0;bottom:0;height:78px;background:rgba(255,255,255,.96);backdrop-filter:blur(10px);border-top:1px solid var(--line);display:flex;justify-content:space-around;padding:8px 8px 18px;box-shadow:0 -4px 16px rgba(120,90,50,.04)}
+.tab{width:70px;display:flex;flex-direction:column;align-items:center;gap:3px;color:#B4A692;font-size:10px}
+.tab .ti{width:38px;height:30px;border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:19px;filter:grayscale(1);opacity:.6}
+.tab.active{color:#8A6412;font-weight:800}
+.tab.active .ti{background:var(--yellow);filter:none;opacity:1;box-shadow:0 3px 8px rgba(230,170,50,.3)}
+.home-ind{position:absolute;bottom:6px;left:50%;transform:translateX(-50%);width:124px;height:5px;border-radius:99px;background:#3A342C;opacity:.85}
+.screen.home .content{gap:10px}
+.screen.home .home-hero{padding:12px}
+.screen.home .ring{width:64px;height:64px}
+.screen.home .ring .inner{width:50px;height:50px}
+.screen.home .ring .inner b{font-size:17px}
+.screen.home .task{padding:10px}
+.screen.home .sec-head{margin-top:2px}
+
+.notes{margin-top:12px;background:#fff;border:1px solid var(--line);border-radius:16px;padding:13px 15px;width:390px}
+.notes h4{font-size:13px;margin-bottom:7px;color:#8A6412}
+.notes ul{list-style:none;display:flex;flex-direction:column;gap:5px}
+.notes li{font-size:11px;color:#7E6F5C;padding-left:14px;position:relative}
+.notes li:before{content:"✓";position:absolute;left:0;color:var(--mint);font-weight:800}
+.footer-note{margin-top:40px;text-align:center;font-size:12px;color:var(--muted)}
+@media(max-width:1280px){.phones{grid-template-columns:repeat(2,390px)}.problem-grid{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:860px){.page{padding:28px 16px}.phones{grid-template-columns:390px}.problem-grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="page-head">
+    <span class="eyebrow">STAR REWARD HOUSE · DESIGN REVIEW</span>
+    <h1>星愿 UI 优化设计稿</h1>
+    <p>基于产品 PRD V1.4 与 5 张初稿的优化方案。设计目标：让 5–6 岁孩子一眼看懂、一秒会点；让家长设置清晰、数据可信。所有界面按 iPhone 390 × 844 绘制。</p>
+  </div>
+
+  <div class="section-title"><span class="bar"></span>一、核心优化策略<small>先统一规则，再逐屏改造</small></div>
+  <div class="problem-grid">
+    <div class="problem-card"><span class="tag">可读性</span><h3>放大字号与对比度</h3><p>正文从 12–13px 提升到 <b>16px</b>，关键数字 25–52px；主文字色由浅棕改为 <b>#4A3826</b>，辅助文字不再与背景糊在一起。</p></div>
+    <div class="problem-card"><span class="tag">信息减负</span><h3>去掉重复噪音</h3><p>日历 30 个"补录"文字改为<b>状态点 + 分钟数</b>；统计页只保留本周趋势与年度星星两条关键曲线；成人说明收进次级入口。</p></div>
+    <div class="problem-card"><span class="tag">儿童友好</span><h3>大按钮 + 即时反馈</h3><p>主操作按钮不小于 <b>44px 高</b>；完成任务后立即看到进度环、分钟数与星星提示，用颜色而非纯文字传达状态。</p></div>
+    <div class="problem-card"><span class="tag">一致性</span><h3>统一组件与圆角</h3><p>全站统一 <b>22px 卡片圆角</b>、胶囊分段控件、三色状态标签（绿完成 / 蓝正常 / 橙提醒），取消两种不同风格的切换器。</p></div>
+    <div class="problem-card"><span class="tag">规则透明</span><h3>把奖励规则摆到台前</h3><p>首页直接显示 <b>任务奖励 / 额外奖励 / 合计 / 距星星还差多少</b>，避免"为什么没得星"的困惑，且严格符合 &gt;10 分钟规则。</p></div>
+    <div class="problem-card"><span class="tag">家长分工</span><h3>儿童页与家长页分层</h3><p>备份提示、人工调整、PIN、数据导出等家长功能统一收敛到"我的"，并标注<b>需 PIN</b>，首页只留轻量提醒。</p></div>
+  </div>
+
+  <div class="section-title"><span class="bar"></span>二、设计系统 Token<small>可直接搬进 Figma Variables / Tailwind config</small></div>
+  <div class="token-panel">
+    <div class="token-row"><div class="token-label">色彩 · 绘本暖色系</div><div class="swatches">
+      <div class="swatch"><div class="color" style="background:#FFF9F0"></div><div class="meta"><b>奶油底</b><span>#FFF9F0</span></div></div>
+      <div class="swatch"><div class="color" style="background:#FFC94A"></div><div class="meta"><b>主黄</b><span>#FFC94A</span></div></div>
+      <div class="swatch"><div class="color" style="background:#FF8A6B"></div><div class="meta"><b>珊瑚橙</b><span>#FF8A6B</span></div></div>
+      <div class="swatch"><div class="color" style="background:#79D3AE"></div><div class="meta"><b>薄荷绿</b><span>#79D3AE</span></div></div>
+      <div class="swatch"><div class="color" style="background:#8FC8F5"></div><div class="meta"><b>天空蓝</b><span>#8FC8F5</span></div></div>
+      <div class="swatch"><div class="color" style="background:#B8A6F5"></div><div class="meta"><b>薰衣草紫</b><span>#B8A6F5</span></div></div>
+      <div class="swatch"><div class="color" style="background:#4A3826"></div><div class="meta"><b>主文字</b><span>#4A3826</span></div></div>
+      <div class="swatch"><div class="color" style="background:#A08E78"></div><div class="meta"><b>辅助文字</b><span>#A08E78</span></div></div>
+    </div></div>
+    <div class="token-row"><div class="token-label">字体阶梯 · PingFang SC / 系统字体</div><div class="type-row">
+      <div><b style="font-size:28px">页面标题 28</b><span>Bold · 页面主标题</span></div>
+      <div><b style="font-size:18px">区块标题 18</b><span>Bold · 卡片标题</span></div>
+      <div><b style="font-size:16px">正文 16</b><span>Regular · 任务/按钮</span></div>
+      <div><b style="font-size:13px">辅助文字 13</b><span>Regular · 说明文字</span></div>
+      <div><b style="font-size:11px">标签 11</b><span>Medium · 状态标签</span></div>
+    </div></div>
+    <div class="token-row"><div class="token-label">间距与圆角</div><div class="comp-row" style="font-size:13px;color:#7E6F5C">页面左右边距 <b>16px</b> · 卡片间距 <b>12px</b> · 卡片内边距 <b>16px</b> · 卡片圆角 <b>22px</b> · 按钮圆角 <b>999px</b> · 最小点击区 <b>44×44px</b></div></div>
+    <div class="token-row"><div class="token-label">核心组件</div><div class="comp-row">
+      <button class="btn-demo">完成</button><button class="btn-demo ghost">次要操作</button><button class="btn-demo disabled">暂不可用</button>
+      <span class="pill-demo"><i class="on">日历</i><i>统计</i></span>
+      <span class="star-demo">⭐ 1</span><span class="tag-demo">已完成</span><span class="tag-demo blue">正常学习日</span><span class="tag-demo orange">还差 29 颗</span>
+    </div></div>
+  </div>
+
+  <div class="section-title"><span class="bar"></span>三、五屏优化稿<small>浅色主题 · iPhone 390 × 844</small></div>
+  <div class="phones">
+
+    <!-- 首页 -->
+    <div class="phone-block">
+      <h3>01 首页 <em>今日任务</em></h3>
+      <div class="phone"><div class="screen home">
+        <div class="status"><span>9:41</span><span class="icons">▮▮▮ ◕ ▰</span></div>
+        <div class="stitle"><div><h2>星愿 ✨</h2><div class="sub">2026年11月28日 · 星期六</div></div><div class="star-pill">⭐ 1</div></div>
+        <div class="content">
+          <div class="home-hero">
+            <div class="ring"><div class="inner"><b>2/3</b><span>已完成</span></div></div>
+            <div class="hero-txt"><h3>早上好，小星星！</h3><p>今天也要加油呀 🌞</p><span class="chip">再完成 1 项，收获 ⭐</span></div>
+          </div>
+          <div class="sec-head"><h3>今日任务</h3><span class="hint">2/3 已完成 · 📗 正常学习日</span></div>
+          <div class="task">
+            <div class="emoji" style="background:#E6F2FF">🛏️</div>
+            <div class="body"><h4>整理床铺 <span class="tag-demo">已完成</span></h4><p>+2 分钟 · 09:20 完成</p></div>
+            <div class="check">✓</div>
+          </div>
+          <div class="task">
+            <div class="emoji" style="background:#E3F7EE">📚</div>
+            <div class="body"><h4>阅读绘本 <span class="tag-demo">已完成</span></h4><p>+2 分钟 · 09:45 完成</p></div>
+            <div class="check">✓</div>
+          </div>
+          <div class="task" style="border-color:#F5D98A;background:#FFFDF6">
+            <div class="emoji" style="background:#FFE7DF">🧸</div>
+            <div class="body"><h4>整理玩具</h4><p>+2 分钟 · 待完成</p></div>
+            <button class="done-btn">完成 ✓</button>
+          </div>
+          <div style="text-align:right;margin:-4px 2px 0"><span class="undo">＋ 临时任务</span></div>
+          <div class="card tight">
+            <div class="reward-grid"><div><span>任务奖励</span><b>4′</b></div><div><span>额外奖励</span><b>5′</b></div><div><span>今日合计</span><b style="color:#C98716">9′</b></div></div>
+            <div class="reward-note">🌟 再得 <b>2 分钟</b>，就能获得今天的星星</div>
+            <div class="progress"><i style="width:82%"></i></div>
+          </div>
+          <div class="card tight comment"><span class="bubble">🌈</span><span>今天又进步了一点点，继续加油！<br><span style="font-size:10px;color:var(--muted)">自动点评 · 家长可编辑</span></span></div>
+        </div>
+        <div class="tabbar">
+          <div class="tab active"><div class="ti">🏠</div>首页</div><div class="tab"><div class="ti">📅</div>记录</div><div class="tab"><div class="ti">🎁</div>礼物</div><div class="tab"><div class="ti">👤</div>我的</div>
+        </div>
+        <div class="home-ind"></div>
+      </div></div>
+      <div class="notes"><h4>本屏改动</h4><ul>
+        <li>新增进度环与"距星星还差多少"的即时反馈</li>
+        <li>任务卡补上奖励分钟数，完成态用绿勾区分</li>
+        <li>奖励公式四要素可视化，备份提醒收进「我的」家长中心</li>
+      </ul></div>
+    </div>
+
+    <!-- 记录-日历 -->
+    <div class="phone-block">
+      <h3>02 记录 · 日历 <em>历史补录</em></h3>
+      <div class="phone"><div class="screen">
+        <div class="status"><span>9:41</span><span class="icons">▮▮▮ ◕ ▰</span></div>
+        <div class="stitle"><div><h2>记录</h2><div class="sub">回顾每一天的努力</div></div>
+          <div class="seg"><span class="on">📅 日历</span><span>📊 统计</span></div>
+        </div>
+        <div class="content">
+          <div class="card cal-card">
+            <div class="cal-nav"><span class="icon-btn">‹</span><b>2026 年 11 月</b><span class="icon-btn">›</span><span class="month-chip">本月 ⭐ 1</span></div>
+            <div class="weekdays"><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span></div>
+            <div class="days">
+              <div class="day future"><span class="n">26</span><span class="m">—</span></div><div class="day future"><span class="n">27</span><span class="m">—</span></div><div class="day future"><span class="n">28</span><span class="m">—</span></div><div class="day future"><span class="n">29</span><span class="m">—</span></div><div class="day future"><span class="n">30</span><span class="m">—</span></div><div class="day future"><span class="n">31</span><span class="m">—</span></div><div class="day has"><span class="n">1</span><span class="m">✎ 补录</span></div>
+              <div class="day has"><span class="n">2</span><span class="m">11′ ⭐</span></div><div class="day has"><span class="n">3</span><span class="m">11′ ⭐</span></div><div class="day has"><span class="n">4</span><span class="m">9′</span></div><div class="day has"><span class="n">5</span><span class="m">11′ ⭐</span></div><div class="day has"><span class="n">6</span><span class="m">11′ ⭐</span></div><div class="day has"><span class="n">7</span><span class="m">🤒</span></div><div class="day has"><span class="n">8</span><span class="m">11′ ⭐</span></div>
+              <div class="day has"><span class="n">9</span><span class="m">11′ ⭐</span></div><div class="day has"><span class="n">10</span><span class="m">9′</span></div><div class="day has"><span class="n">11</span><span class="m">11′ ⭐</span></div><div class="day has"><span class="n">12</span><span class="m">11′ ⭐</span></div><div class="day has"><span class="n">13</span><span class="m">🏖</span></div><div class="day has"><span class="n">14</span><span class="m">11′ ⭐</span></div><div class="day has"><span class="n">15</span><span class="m">11′ ⭐</span></div>
+              <div class="day has"><span class="n">16</span><span class="m">11′ ⭐</span></div><div class="day has"><span class="n">17</span><span class="m">11′ ⭐</span></div><div class="day has"><span class="n">18</span><span class="m">9′</span></div><div class="day has"><span class="n">19</span><span class="m">11′ ⭐</span></div><div class="day has"><span class="n">20</span><span class="m">11′ ⭐</span></div><div class="day has"><span class="n">21</span><span class="m">✈️</span></div><div class="day has"><span class="n">22</span><span class="m">11′ ⭐</span></div>
+              <div class="day has"><span class="n">23</span><span class="m">11′ ⭐</span></div><div class="day has"><span class="n">24</span><span class="m">11′ ⭐</span></div><div class="day has"><span class="n">25</span><span class="m">9′</span></div><div class="day has"><span class="n">26</span><span class="m">11′ ⭐</span></div><div class="day has"><span class="n">27</span><span class="m">11′ ⭐</span></div><div class="day today"><span class="n">28</span><span class="m">今天 ⭐</span></div>
+              <div class="day future"><span class="n">29</span><span class="m">—</span></div><div class="day future"><span class="n">30</span><span class="m">—</span></div><div class="day future"><span class="n">1</span><span class="m">—</span></div><div class="day future"><span class="n">2</span><span class="m">—</span></div><div class="day future"><span class="n">3</span><span class="m">—</span></div><div class="day future"><span class="n">4</span><span class="m">—</span></div><div class="day future"><span class="n">5</span><span class="m">—</span></div>
+            </div>
+            <div class="legend"><span>📗 正常</span><span>🏖 休息</span><span>🤒 生病</span><span>✈️ 外出</span><span>⭐ 获星</span><span>✎ 补录</span></div>
+          </div>
+          <div class="card tight">
+            <div class="detail-head"><b>11月28日 · 星期六</b><span class="month-chip">今日</span></div>
+            <div class="detail-chips"><span class="hl">⭐ 已获星</span><span>📗 正常学习日</span><span>3/3 任务</span><span>11 分钟</span></div>
+            <button class="link-btn">查看当天详情 · 补录任务 →</button>
+          </div>
+          <div style="text-align:center;font-size:11px;color:var(--muted);margin-top:2px">点按任意日期查看详情或补录</div>
+        </div>
+        <div class="tabbar"><div class="tab"><div class="ti">🏠</div>首页</div><div class="tab active"><div class="ti">📅</div>记录</div><div class="tab"><div class="ti">🎁</div>礼物</div><div class="tab"><div class="ti">👤</div>我的</div></div>
+        <div class="home-ind"></div>
+      </div></div>
+      <div class="notes"><h4>本屏改动</h4><ul>
+        <li>删除每日重复的"补录"，改为分钟数 / 获星 / 状态 Emoji</li>
+        <li>今日高亮强化，新增当月获星数与选中日详情入口</li>
+        <li>图例改为彩色胶囊，操作提示缩短为一句话</li>
+      </ul></div>
+    </div>
+
+    <!-- 记录-统计 -->
+    <div class="phone-block">
+      <h3>03 记录 · 统计 <em>成长趋势</em></h3>
+      <div class="phone"><div class="screen">
+        <div class="status"><span>9:41</span><span class="icons">▮▮▮ ◕ ▰</span></div>
+        <div class="stitle"><div><h2>成长记录</h2><div class="sub">每一步都算数</div></div>
+          <div class="seg"><span>📅 日历</span><span class="on">📊 统计</span></div>
+        </div>
+        <div class="content">
+          <div style="display:flex;justify-content:center"><div class="seg ghost"><span>日</span><span class="on">周</span><span>月</span></div></div>
+          <div class="card">
+            <div class="sec-head" style="margin-bottom:10px"><h3 style="font-size:15px">本周概览</h3><span class="hint">11.23 – 11.29</span></div>
+            <div class="stat-grid">
+              <div class="stat main"><div class="t">📈 完成率</div><div class="v">50<small>%</small></div></div>
+              <div class="stat"><div class="t">⭐ 获得星星</div><div class="v">1<small> 颗</small></div></div>
+              <div class="stat"><div class="t">⏱ 奖励时长</div><div class="v">11<small> 分钟</small></div></div>
+              <div class="stat"><div class="t">📗 正常学习日</div><div class="v">2<small> 天</small></div></div>
+            </div>
+            <div style="font-size:10px;color:var(--muted);margin-top:9px">计划 6 项 · 完成 3 项 · 特殊状态 0 天</div>
+          </div>
+          <div class="card chart-card">
+            <h4>每日完成趋势</h4><div class="cap">本周每天完成的任务数</div>
+            <div class="bars">
+              <div class="bar-col"><div class="bar" style="height:24%"></div></div><div class="bar-col"><div class="bar" style="height:24%"></div></div><div class="bar-col"><div class="bar" style="height:38%"></div></div><div class="bar-col"><div class="bar" style="height:38%"></div></div><div class="bar-col"><div class="bar full"></div></div><div class="bar-col"><div class="bar" style="height:12%"></div></div><div class="bar-col"><div class="bar" style="height:12%"></div></div>
+            </div>
+            <div class="bar-labels"><span>一</span><span>二</span><span>三</span><span>四</span><span class="hot">五 ⭐</span><span>六</span><span>日</span></div>
+            <div class="streak">🔥 连续正常学习 2 天</div>
+          </div>
+          <div class="card line-card">
+            <h4>2026 年每月获得星星</h4><div class="cap">今年累计 1 颗 · 11 月收获 1 颗</div>
+            <div class="mini-months"><div><i></i><small>1</small></div><div><i></i><small>2</small></div><div><i></i><small>3</small></div><div><i></i><small>4</small></div><div><i></i><small>5</small></div><div><i></i><small>6</small></div><div><i></i><small>7</small></div><div><i></i><small>8</small></div><div><i></i><small>9</small></div><div><i></i><small>10</small></div><div><i class="on"></i><small>11</small></div><div><i></i><small>12</small></div></div>
+          </div>
+          <div class="card tight" style="display:flex;align-items:center;gap:12px"><div style="font-size:28px">🌈</div><div style="font-size:12px;color:#7E6F5C"><b style="font-size:13px;color:var(--ink)">成长点评</b><br>本周坚持完成 3 项任务，周五还拿到了星星！</div></div>
+        </div>
+        <div class="tabbar"><div class="tab"><div class="ti">🏠</div>首页</div><div class="tab active"><div class="ti">📅</div>记录</div><div class="tab"><div class="ti">🎁</div>礼物</div><div class="tab"><div class="ti">👤</div>我的</div></div>
+        <div class="home-ind"></div>
+      </div></div>
+      <div class="notes"><h4>本屏改动</h4><ul>
+        <li>四宫格关键指标替代分散小卡，数字放大到 25px</li>
+        <li>周趋势用简明柱状图 + 星星标记，增加连续天数激励</li>
+        <li>年度图表降为迷你条，腾出空间给成长点评</li>
+      </ul></div>
+    </div>
+
+    <!-- 礼物 -->
+    <div class="phone-block">
+      <h3>04 礼物 <em>星星兑换</em></h3>
+      <div class="phone"><div class="screen">
+        <div class="status"><span>9:41</span><span class="icons">▮▮▮ ◕ ▰</span></div>
+        <div class="stitle"><div><h2>我的礼物</h2><div class="sub">攒星星，实现小愿望</div></div><span class="icon-btn">ⓘ</span></div>
+        <div class="content">
+          <div class="gift-hero">
+            <div class="label">⭐ 当前星星余额</div>
+            <div class="num">1<small>颗</small></div>
+            <div class="foot">累计获得 1 · 已兑换 0 · 跨月保留</div>
+            <div class="big-star">🌟</div>
+            <div class="adjust">🔒 人工调整</div>
+          </div>
+          <div class="card gift-goal">
+            <h4>🧱 想要的礼物：积木玩具 <span class="tag-demo orange">还差 29 颗</span></h4>
+            <div class="target">目标 30 颗 · 当前 1 颗 · 家长可更换礼物</div>
+            <div class="progress"><i style="width:3%"></i></div>
+            <div class="milestones"><span>0</span><span>10</span><span>20</span><span>30 🎁</span></div>
+            <div class="need">再攒 <b>29 颗</b> 就可以兑换啦！</div>
+            <button class="cta off">🔒 还差 29 颗，暂不能兑换</button>
+          </div>
+          <div class="card">
+            <div class="sec-head" style="margin-bottom:6px"><h3 style="font-size:15px">历史兑换</h3><span class="hint">0 条记录</span></div>
+            <div class="empty"><span class="e-ico">🎁</span><span>还没有兑换记录，继续加油！💪</span></div>
+          </div>
+          <div class="card">
+            <div class="sec-head" style="margin-bottom:4px"><h3 style="font-size:15px">星星流水</h3><span class="hint">最近记录</span></div>
+            <div class="ledger"><span class="e">⭐</span><span class="t"><b>每日任务达标获星</b><span>2026-11-27 · 余额 0 → 1</span></span><span class="amt">+1 颗</span></div>
+          </div>
+          <div style="text-align:center;font-size:11px;color:var(--muted);margin-top:2px">每天超过 10 分钟奖励时长，可得 1 颗星星</div>
+        </div>
+        <div class="tabbar"><div class="tab"><div class="ti">🏠</div>首页</div><div class="tab"><div class="ti">📅</div>记录</div><div class="tab active"><div class="ti">🎁</div>礼物</div><div class="tab"><div class="ti">👤</div>我的</div></div>
+        <div class="home-ind"></div>
+      </div></div>
+      <div class="notes"><h4>本屏改动</h4><ul>
+        <li>余额卡加绘本渐变与大星星，明确"跨月保留"</li>
+        <li>进度条加 0/10/20/30 里程碑，按钮禁用原因直接写在按钮上</li>
+        <li>空状态插画化，流水显示余额变化，规则一句话说明</li>
+      </ul></div>
+    </div>
+
+    <!-- 我的 -->
+    <div class="phone-block">
+      <h3>05 我的 <em>家长中心</em></h3>
+      <div class="phone"><div class="screen">
+        <div class="status"><span>9:41</span><span class="icons">▮▮▮ ◕ ▰</span></div>
+        <div class="stitle"><div><h2>我的</h2><div class="sub">孩子档案与家长设置</div></div></div>
+        <div class="content">
+          <div class="card"><div class="profile"><div class="avatar">🦁</div><div><h4>小星星</h4><p>点击编辑昵称和头像</p></div><span class="chev">›</span></div></div>
+          <div class="parent-card"><div class="pi">🔒</div><div><h4>家长设置</h4><p>任务 · 奖励 · 礼物 · 数据管理</p></div><span class="pin">需 PIN</span></div>
+          <div class="card">
+            <div class="set-row"><div class="si" style="background:#E6F2FF">📋</div><b>任务管理</b><span class="chev">›</span></div>
+            <div class="set-row"><div class="si" style="background:#FFE7DF">🎁</div><b>目标礼物</b><span class="lock">需 PIN</span><span class="chev">›</span></div>
+            <div class="set-row"><div class="si" style="background:#FFF1C9">📜</div><b>操作日志</b><span class="chev">›</span></div>
+            <div class="set-row"><div class="si" style="background:#EFEAFF">🔐</div><b>家长 PIN</b><span class="lock">需 PIN</span><span class="chev">›</span></div>
+            <div class="set-row"><div class="si" style="background:#E3F7EE">💾</div><b>数据备份与恢复</b><span class="lock">需 PIN</span><span class="chev">›</span></div>
+            <div class="set-row"><div class="si" style="background:#F3ECDD">📄</div><b>CSV 数据导出</b><span class="chev">›</span></div>
+          </div>
+          <div class="card tight" style="display:flex;align-items:center;gap:10px"><div style="font-size:24px">☁️</div><div style="flex:1"><b style="font-size:13px">备份状态：尚未备份</b><div style="font-size:10px;color:var(--muted)">数据仅存于本机浏览器</div></div><button style="background:var(--yellow);border:none;border-radius:999px;padding:8px 14px;font-size:12px;font-weight:800;color:#5B3E12">去备份</button></div>
+          <div class="card about"><b>关于星愿</b><br>星愿 v1.0.1 · 记录成长，收集星星<br>数据存储：本地 IndexedDB，不上传云端<br>安装：iPhone Safari → 分享 → 添加到主屏幕</div>
+        </div>
+        <div class="tabbar"><div class="tab"><div class="ti">🏠</div>首页</div><div class="tab"><div class="ti">📅</div>记录</div><div class="tab"><div class="ti">🎁</div>礼物</div><div class="tab active"><div class="ti">👤</div>我的</div></div>
+        <div class="home-ind"></div>
+      </div></div>
+      <div class="notes"><h4>本屏改动</h4><ul>
+        <li>用"家长设置"卡片划分儿童区与家长区</li>
+        <li>敏感操作统一标注"需 PIN"，符合 PRD 权限要求</li>
+        <li>备份状态前置，头像放大，列表图标配色统一</li>
+      </ul></div>
+    </div>
+
+  </div>
+  <div class="footer-note">星愿 UI 优化设计稿 v1.0 · 配色/字号/间距可直接转为 Figma Variables · 所有数值依据 PRD V1.4</div>
+</div>
+</body>
+</html>

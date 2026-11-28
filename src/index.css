@@ -1,13 +1,36 @@
 @import "tailwindcss";
 
-/* 绘本卡通风格配色（PRD 4.1） */
+/* 设计系统 Token（星愿UI优化设计说明 第二节）
+   绘本暖色系：奶油底 / 主黄 / 珊瑚橙 / 薄荷绿 / 天空蓝 / 薰衣草紫 */
 @theme {
-  --color-cream: #fff7e8;
-  --color-sun: #ffd54f;
-  --color-softpink: #ffe1ea;
-  --color-softblue: #e1f0ff;
-  --color-softgreen: #e5f6df;
-  --color-cocoa: #6b4f3a;
+  /* 底色与表面 */
+  --color-cream: #fff9f0;
+  --color-line: #f1e6d5;
+
+  /* 品牌主黄 */
+  --color-sun: #ffc94a;
+  --color-sun-deep: #f2a93b;
+  --color-sun-soft: #fff1c9;
+
+  /* 珊瑚橙（提醒、空状态点缀） */
+  --color-coral: #ff8a6b;
+  --color-softpink: #ffe7df;
+
+  /* 天空蓝（正常状态、图标底） */
+  --color-sky: #8fc8f5;
+  --color-softblue: #e6f2ff;
+
+  /* 薄荷绿（完成态、正向反馈） */
+  --color-mint: #79d3ae;
+  --color-softgreen: #e3f7ee;
+
+  /* 薰衣草紫（家长功能区） */
+  --color-lav: #b8a6f5;
+  --color-lav-soft: #efeaff;
+
+  /* 文字 */
+  --color-cocoa: #4a3826;
+  --color-muted: #a08e78;
 
   --animate-pop: pop 0.6s ease-out;
   --animate-rise: rise 0.25s ease-out;
@@ -47,5 +70,8 @@
 }
 
 body {
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+  -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;
+  background: #f6f1e8;
 }
