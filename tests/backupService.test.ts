@@ -197,6 +197,8 @@ describe('CSV 导出（R10）', () => {
       date: '2026-11-27',
       dayStatus: 'normal',
       dayBonusMinutes: 5,
+      carryoverFromPrev: 0,
+      carryoverToNext: 0,
       note: '',
       createdAt: FIXED_NOW,
       updatedAt: FIXED_NOW,

@@ -44,6 +44,10 @@ export type DailyRecordRow = {
   dayStatus: DayStatus
   /** 当天整体奖励（分钟，R17）：不计入单项任务，至少完成 1 项任务时计入总时长 */
   dayBonusMinutes: number
+  /** 昨日结转过来的分钟数（R28：每日上限 20 分钟，超出部分滚到次日） */
+  carryoverFromPrev: number
+  /** 今日转出到明日的分钟数（R28：超出 20 分钟的部分） */
+  carryoverToNext: number
   note: string
   createdAt: string
   updatedAt: string

@@ -14,7 +14,7 @@ import type {
 
 export const DB_NAME = 'star-reward-house'
 /** 数据库版本：结构变更必须递增版本并编写迁移（PRD 12.3） */
-export const DB_VERSION = 4
+export const DB_VERSION = 5
 
 class StarRewardDB extends Dexie {
   childProfiles!: EntityTable<ChildProfileRow, 'id'>
@@ -115,6 +115,22 @@ class StarRewardDB extends Dexie {
           .modify((template) => {
             // 旧 rewardMinutes 为完成总时长（1-3）→ 换算为额外奖励（0-1）
             template.rewardMinutes = clampExtra(Number(template.rewardMinutes ?? 2) - 2)
+          })
+      })
+
+    // v5（R28）：每日奖励上限 20 分钟，超出滚到次日 ——
+    // DailyRecord 增加 carryoverFromPrev / carryoverToNext，旧数据补 0
+    this.version(5)
+      .stores({
+        dailyRecords: '++id, [childId+date], date',
+      })
+      .upgrade(async (tx) => {
+        await tx
+          .table('dailyRecords')
+          .toCollection()
+          .modify((record) => {
+            record.carryoverFromPrev = 0
+            record.carryoverToNext = 0
           })
       })
   }

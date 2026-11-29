@@ -49,7 +49,7 @@ export async function updateChildProfile(
   await writeLog(id, 'child_update', 'ChildProfile', id, before, { ...before, ...patch })
 }
 
-/** 获取或创建某天的每日记录（默认正常学习日，无当天额外奖励） */
+/** 获取或创建某天的每日记录（默认正常学习日，无当天额外奖励，R28 补齐结转字段） */
 async function ensureDailyRecord(childId: number, date: string): Promise<DailyRecordRow> {
   const existing = await db.dailyRecords.where('[childId+date]').equals([childId, date]).first()
   if (existing) return existing
@@ -59,6 +59,8 @@ async function ensureDailyRecord(childId: number, date: string): Promise<DailyRe
     date,
     dayStatus: 'normal',
     dayBonusMinutes: 0,
+    carryoverFromPrev: 0,
+    carryoverToNext: 0,
     note: '',
     createdAt: now,
     updatedAt: now,
