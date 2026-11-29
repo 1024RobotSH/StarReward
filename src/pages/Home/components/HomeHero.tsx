@@ -49,16 +49,18 @@ export function HomeHero({
       <div className="rounded-[26px] border border-[#F7D98A] bg-gradient-to-br from-sun-soft via-sun to-sun p-3.5 shadow-[0_10px_22px_rgba(230,170,50,0.18)]">
         <div className="flex items-center gap-3.5">
           <div
-            className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full"
+            className="relative flex h-16 w-16 shrink-0 items-center justify-center rounded-full"
             style={{
-              background: `conic-gradient(#ffffff 0 ${ringPercent}%, rgba(255,255,255,0.38) ${ringPercent}% 100%)`,
+              background: `conic-gradient(from 135deg, #22C18C 0 ${ringPercent}%, #5B3E12 0 100%)`,
+              maskImage: 'radial-gradient(transparent 62%, black 64%)',
+              WebkitMaskImage: 'radial-gradient(transparent 62%, black 64%)',
             }}
           >
             <div className="flex h-[50px] w-[50px] flex-col items-center justify-center rounded-full bg-[#FFDA82]">
-              <b className="text-[17px] leading-none">
+              <b className="text-[17px] leading-none text-[#22C18C]">
                 {completedCount}/{activeCount}
               </b>
-              <span className="mt-0.5 text-[10px] text-[#8A6412]">已完成</span>
+              <span className="mt-0.5 text-[10px] font-bold text-[#8A6412]">已完成</span>
             </div>
           </div>
           <div className="min-w-0 flex-1">
