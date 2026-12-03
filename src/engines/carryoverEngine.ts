@@ -11,8 +11,8 @@
  *   capped = min(rawTotal + carryoverFromPrev, DAILY_MINUTES_CAP)
  *   carryoverToNext = max(rawTotal + carryoverFromPrev - DAILY_MINUTES_CAP, 0)
  *
- * 获星条件：计入后的 capped 总时长严格大于 10 分钟（恰好 20 分钟封顶必然获星；
- * 原始奖励 + 结转 <= 20 时，获星判断与原规则完全一致）。
+ * 获星条件：计入后的 capped 总时长严格大于 10 分钟，且当天至少完成 1 项任务
+ * （结转只增加可观看时长，不能替代孩子完成任务本身）。
  */
 
 export const CARRYOVER_RULES = {
@@ -25,6 +25,8 @@ export type CarryoverInput = {
   rawTotalMinutes: number
   /** 昨日结转过来的分钟数（默认 0） */
   carryoverFromPrev: number
+  /** 当天完成任务数（至少 1 项才可获星） */
+  completedCount: number
 }
 
 export type CarryoverResult = {
@@ -54,6 +56,6 @@ export function applyCarryover(input: CarryoverInput): CarryoverResult {
     carryoverFromPrev: fromPrev,
     cappedTotalMinutes: capped,
     carryoverToNext: toNext,
-    starEarned: capped > STAR_THRESHOLD ? 1 : 0,
+    starEarned: capped > STAR_THRESHOLD && input.completedCount > 0 ? 1 : 0,
   }
 }

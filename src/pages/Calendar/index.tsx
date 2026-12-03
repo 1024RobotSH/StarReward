@@ -27,7 +27,10 @@ export function Calendar() {
   const grid = buildMonthGrid(monthKey)
   const isCurrentMonth = monthKey === monthKeyOf(today)
   const byDate = new Map((overview ?? []).map((item) => [item.dateKey, item]))
-  const monthStars = (overview ?? []).reduce((sum, item) => sum + item.starEarned, 0)
+  // 总览包含网格补齐的前后月日期，本月星星只统计当前月
+  const monthStars = (overview ?? [])
+    .filter((item) => item.dateKey.startsWith(monthKey))
+    .reduce((sum, item) => sum + item.starEarned, 0)
 
   const selectedDay = selectedDate ? byDate.get(selectedDate) : undefined
   const selectedIsToday = selectedDate === today
@@ -36,10 +39,10 @@ export function Calendar() {
     : ''
 
   /** 日期格副行：分钟数+⭐ / 状态 Emoji / 补录 / 今天 / 未来 */
-  const cellSub = (hasData: boolean, status: string, totalMinutes: number, starEarned: number, isFuture: boolean, isToday: boolean): string => {
+  const cellSub = (hasData: boolean, status: string, earnedMinutes: number, starEarned: number, isFuture: boolean, isToday: boolean): string => {
     if (hasData) {
       if (status !== 'normal') return DAY_STATUS_META[status as keyof typeof DAY_STATUS_META].emoji
-      return `${totalMinutes}′${starEarned === 1 ? ' ⭐' : ''}`
+      return `${earnedMinutes}′${starEarned === 1 ? ' ⭐' : ''}`
     }
     if (isFuture) return '—'
     if (isToday) return '今天'
@@ -76,7 +79,7 @@ export function Calendar() {
         </div>
       </header>
 
-      <div className="rounded-[22px] border border-line bg-white p-3.5 shadow-[0_4px_12px_rgba(133,99,48,0.06)]">
+      <div className="card-surface rounded-[22px] border border-line bg-white p-3.5 shadow-[0_4px_12px_rgba(133,99,48,0.06)]">
         <div className="grid grid-cols-7 text-center text-[11px] text-muted">
           {WEEKDAY_LABELS.map((label) => (
             <div key={label} className="pb-1">
@@ -93,7 +96,7 @@ export function Calendar() {
             const sub = cellSub(
               Boolean(day),
               day?.status ?? 'normal',
-              day?.totalMinutes ?? 0,
+              day?.earnedMinutes ?? 0,
               day?.starEarned ?? 0,
               isFuture,
               isToday,
@@ -112,11 +115,7 @@ export function Calendar() {
                 </span>
                 <span
                   className={`text-[9px] leading-none ${
-                    isToday
-                      ? 'text-white'
-                      : hasAmber
-                        ? 'font-semibold text-[#C08B26]'
-                        : 'text-muted'
+                    hasAmber ? 'font-semibold text-[#8A6412]' : 'text-muted'
                   }`}
                 >
                   {sub}
@@ -140,7 +139,7 @@ export function Calendar() {
               <div
                 key={cell.dateKey}
                 className={`flex h-[52px] flex-col items-center justify-center gap-1 rounded-2xl ${
-                  cell.inCurrentMonth ? 'opacity-40' : 'opacity-25'
+                  cell.inCurrentMonth ? 'opacity-40' : day ? 'opacity-60' : 'opacity-25'
                 }`}
               >
                 {inner}
@@ -169,7 +168,7 @@ export function Calendar() {
 
       {/* 选中日详情卡（设计稿 02）：状态、任务数、分钟、获星 + 详情入口 */}
       {selectedDate && (
-        <div className="mt-3 rounded-[22px] border border-line bg-white p-3.5 shadow-[0_4px_12px_rgba(133,99,48,0.06)]">
+        <div className="card-surface mt-3 rounded-[22px] border border-line bg-white p-3.5 shadow-[0_4px_12px_rgba(133,99,48,0.06)]">
           <div className="flex items-center justify-between">
             <b className="text-[15px]">
               {dayjs.utc(selectedDate).format('M月D日')} · {selectedWeekday}
@@ -199,7 +198,7 @@ export function Calendar() {
                   {selectedDay.completedCount}/{selectedDay.plannedCount} 任务
                 </span>
                 <span className="rounded-lg bg-[#FBF6ED] px-2 py-1 text-[11px] font-semibold text-cocoa/70">
-                  {selectedDay.totalMinutes} 分钟
+                  {selectedDay.earnedMinutes} 分钟
                 </span>
               </div>
               {/* 单日指标（去重方案：日统计折叠进日历日详情） */}
@@ -214,7 +213,7 @@ export function Calendar() {
                 </div>
                 <div className="rounded-xl bg-[#FBF6ED] px-2 py-2 text-center">
                   <span className="block text-[10px] text-muted">任务奖励</span>
-                  <b className="text-xl leading-tight font-black text-mint">{selectedDay.totalMinutes}′</b>
+                  <b className="text-xl leading-tight font-black text-mint">{selectedDay.earnedMinutes}′</b>
                 </div>
               </div>
             </>

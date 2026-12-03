@@ -13,7 +13,7 @@ import { HomeHero } from './components/HomeHero'
 import { HomeRewardBreakdown } from './components/HomeRewardBreakdown'
 import { HomeTaskList, type HomeTaskActions } from './components/HomeTaskList'
 import { getDailyComment, setParentComment, syncDailyComment } from '../../services/commentService'
-import { summarizeTasks } from '../../services/rewardService'
+import { applyCarryoverToRaw, summarizeTasks } from '../../services/rewardService'
 import {
   confirmDailyStarRevocation,
   getStarBalance,
@@ -92,7 +92,21 @@ export function Home() {
 
   // ---- 派生数据 ----
   const status = record?.dayStatus ?? 'normal'
-  const result = tasks ? summarizeTasks(tasks, record?.dayBonusMinutes ?? 0) : null
+  const rawResult = tasks ? summarizeTasks(tasks, record?.dayBonusMinutes ?? 0) : null
+  // 展示口径与汇总一致：原始奖励 + 昨日结转，按每日上限封顶（R28）
+  const carryover = rawResult
+    ? applyCarryoverToRaw(rawResult, record?.carryoverFromPrev ?? 0)
+    : null
+  const result = rawResult && carryover
+    ? {
+        ...rawResult,
+        totalMinutes: carryover.cappedTotalMinutes,
+        starEarned: carryover.starEarned,
+      }
+    : null
+  // 卡片「今日总奖励」展示各行之和（含结转），上限提示单独说明实际计入值
+  const displayTotalMinutes =
+    (rawResult?.totalMinutes ?? 0) + (carryover?.carryoverFromPrev ?? 0)
   const displayComment = commentRow?.parentComment || commentRow?.autoComment || ''
   const statusMeta = DAY_STATUS_META[status]
 
@@ -268,6 +282,7 @@ export function Home() {
         activeCount={activeCount}
         completedCount={completedCount}
         result={result}
+        displayTotalMinutes={displayTotalMinutes}
         minutesToStar={minutesToStar}
         celebrate={celebrate}
       />
@@ -286,6 +301,9 @@ export function Home() {
         {/* 今日奖励（三分类：基础 / 任务 / 当天奖励） */}
         <HomeRewardBreakdown
           result={result}
+          displayTotalMinutes={displayTotalMinutes}
+          carryoverFromPrev={carryover?.carryoverFromPrev ?? 0}
+          carryoverToNext={carryover?.carryoverToNext ?? 0}
           statusLabel={statusMeta.label}
           statusEmoji={statusMeta.emoji}
           onOpenStatusSheet={() => setStatusSheetOpen(true)}

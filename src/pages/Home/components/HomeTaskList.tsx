@@ -74,7 +74,7 @@ export function HomeTaskList({
                       ? 'border-line bg-white/50 opacity-60'
                       : done
                         ? 'border-[#DFF2E7] bg-softgreen/60'
-                        : 'border-[#F5EADA] bg-white'
+                        : 'card-surface border-[#F5EADA] bg-white'
                   }`}
                 >
                   <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-softblue text-[22px]">

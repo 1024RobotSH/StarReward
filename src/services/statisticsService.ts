@@ -7,7 +7,7 @@ import {
   type StatDayInput,
 } from '../engines/statisticsEngine'
 import type { DayStatus } from '../types'
-import { dateKeysBetween, monthKeyOf, weekRangeOf } from '../utils/calendar'
+import { dateKeysBetween, daysInMonth, monthKeyOf, weekRangeOf } from '../utils/calendar'
 import { todayKey } from '../utils/dateKey'
 
 /**
@@ -21,7 +21,8 @@ export type DayOverview = {
   status: DayStatus
   plannedCount: number
   completedCount: number
-  totalMinutes: number
+  /** 当日实际获得分钟数（基础奖励 + 任务时长 + 当天奖励，不含结转与封顶） */
+  earnedMinutes: number
   starEarned: number
   hasData: boolean
 }
@@ -67,13 +68,15 @@ export async function getPeriodInputs(
   return Promise.all(dates.map((d) => getDayInput(childId, d)))
 }
 
-/** 月历总览（每格显示用） */
+/** 月历总览（每格显示用）：包含网格补齐的前后月日期，避免相邻月日期始终显示「补录」 */
 export async function getMonthOverview(
   childId: number,
   monthKey: string,
 ): Promise<DayOverview[]> {
-  const start = `${monthKey}-01`
-  const end = `${monthKey}-31`
+  const firstOfMonth = `${monthKey}-01`
+  const lastOfMonth = `${monthKey}-${String(daysInMonth(monthKey)).padStart(2, '0')}`
+  const start = weekRangeOf(firstOfMonth).start
+  const end = weekRangeOf(lastOfMonth).end
   const [records, summaries] = await Promise.all([
     db.dailyRecords
       .where('[childId+date]')
@@ -92,7 +95,7 @@ export async function getMonthOverview(
       status: record.dayStatus,
       plannedCount: summary?.taskCount ?? 0,
       completedCount: summary?.completedCount ?? 0,
-      totalMinutes: summary?.totalMinutes ?? 0,
+      earnedMinutes: (summary?.taskMinutes ?? 0) + (summary?.bonusMinutes ?? 0),
       starEarned: summary?.starEarned ?? 0,
       hasData: true,
     }

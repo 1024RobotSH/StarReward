@@ -1,11 +1,15 @@
 import { Card } from '../../../components/common/Card'
+import { CARRYOVER_RULES } from '../../../engines/carryoverEngine'
 import type { RewardResult } from '../../../engines/rewardEngine'
 
 /**
- * 今日奖励区域（三分类：基础 / 任务 / 当天奖励）+ 获星动画。
+ * 今日奖励区域（基础 / 任务 / 当天奖励 + 昨日结余）+ 获星动画。
  */
 export function HomeRewardBreakdown({
   result,
+  displayTotalMinutes,
+  carryoverFromPrev,
+  carryoverToNext,
   statusLabel,
   statusEmoji,
   onOpenStatusSheet,
@@ -13,6 +17,9 @@ export function HomeRewardBreakdown({
   onCelebrate,
 }: {
   result: RewardResult | null
+  displayTotalMinutes: number
+  carryoverFromPrev: number
+  carryoverToNext: number
   statusLabel: string
   statusEmoji: string
   onOpenStatusSheet: () => void
@@ -76,11 +83,30 @@ export function HomeRewardBreakdown({
               {result?.dayBonusMinutes ?? 0}′
             </span>
           </div>
+          {carryoverFromPrev > 0 && (
+            <div className="flex items-center gap-3 rounded-2xl bg-lav-soft px-3 py-2.5">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white text-lg">
+                🎁
+              </span>
+              <span className="flex-1">
+                <span className="block text-sm font-bold leading-tight">结余奖励</span>
+                <span className="block text-xs text-muted">昨日超出上限的部分自动转入</span>
+              </span>
+              <span className="shrink-0 text-lg font-extrabold">+{carryoverFromPrev}′</span>
+            </div>
+          )}
         </div>
         <div className="mt-3 flex items-center justify-between border-t border-line pt-3">
           <span className="text-base font-bold">今日总奖励</span>
-          <span className="text-xl font-extrabold">{result?.totalMinutes ?? 0}分钟</span>
+          <span className="text-xl font-extrabold text-coral">{displayTotalMinutes}分钟</span>
         </div>
+        {carryoverToNext > 0 && (
+          <p className="mt-1 text-center text-xs text-muted">
+            今日上限{' '}
+            <b className="font-extrabold text-coral">{CARRYOVER_RULES.dailyMinutesCap}</b> 分钟，另有{' '}
+            <b className="font-extrabold text-coral">{carryoverToNext}</b> 分钟已结转至明天
+          </p>
+        )}
         {result && result.starEarned === 1 && (
           <p className={`mt-2 text-center text-base font-bold text-[#A8700C] ${onCelebrate ? 'animate-pop' : ''}`}>
             🌟 恭喜获得一颗星星！

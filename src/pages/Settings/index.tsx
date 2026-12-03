@@ -145,15 +145,15 @@ export function Settings() {
       </div>
 
       {/* 功能菜单 */}
-      <Card className="mt-3 p-1.5">
+      <Card className="mt-3 space-y-1.5 p-2">
         {MENU_ITEMS.map((item) => (
           <button
             key={item.label}
             type="button"
             onClick={() => handleMenuClick(item)}
-            className="flex w-full items-center gap-3 rounded-2xl px-2.5 py-2.5 text-left active:bg-cream"
+            className={`flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left active:opacity-80 ${item.bg}`}
           >
-            <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-[11px] text-base ${item.bg}`}>
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white text-base">
               {item.emoji}
             </span>
             <b className="flex-1 text-sm">{item.label}</b>

@@ -13,6 +13,7 @@ export function HomeHero({
   activeCount,
   completedCount,
   result,
+  displayTotalMinutes,
   minutesToStar,
   celebrate,
 }: {
@@ -23,6 +24,8 @@ export function HomeHero({
   activeCount: number
   completedCount: number
   result: RewardResult | null
+  /** 今日奖励合计（各行之和，含结转），与奖励卡片的总奖励保持一致 */
+  displayTotalMinutes: number
   minutesToStar: number
   celebrate: boolean
 }) {
@@ -68,7 +71,7 @@ export function HomeHero({
           <div className="shrink-0 text-right">
             <p className="text-[10px] font-bold text-[#7A591C]">今日奖励</p>
             <p className="text-[26px] font-black leading-none text-[#5B3E12]">
-              {result?.totalMinutes ?? 0}
+              {displayTotalMinutes}
               <span className="ml-0.5 text-xs font-bold">分钟</span>
             </p>
           </div>
@@ -84,11 +87,11 @@ export function HomeHero({
                   : '今天还没有任务，去「我的」添加吧'}
             </span>
             {activeCount > 0 && (
-              <span className="shrink-0 tabular-nums">{result?.totalMinutes ?? 0} / 10 分钟</span>
+              <span className="shrink-0 tabular-nums">{displayTotalMinutes} / 10 分钟</span>
             )}
           </div>
           <div className="mt-1">
-            <ProgressBar value={result?.totalMinutes ?? 0} max={10} />
+            <ProgressBar value={displayTotalMinutes} max={10} />
           </div>
         </div>
       </div>

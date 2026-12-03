@@ -99,6 +99,11 @@ export function Growth() {
   const stats = periodInputs ? computePeriodStats(periodInputs) : undefined
   const weekInputs = period === 'week' ? (periodInputs ?? []) : []
   const weekRange = weekRangeOf(today)
+  // 实际获得分钟数：基础奖励 + 任务时长 + 当天奖励（不含结转、不含封顶），与周柱图同一口径
+  const earnedMinutes =
+    periodInputs?.reduce((sum, day) => sum + day.taskMinutes + day.bonusMinutes, 0) ?? 0
+  const weekEarnedMinutes = weekInputs.map((day) => day.taskMinutes + day.bonusMinutes)
+  const maxEarnedMinutes = Math.max(1, ...weekEarnedMinutes)
 
   const chartData = (yearTrend ?? []).map((point) => ({
     label: point.label,
@@ -123,7 +128,7 @@ export function Growth() {
       : [
           { label: '完成率', value: `${stats?.rate ?? 0}%`, emoji: '📈', main: true, color: 'text-coral' },
           { label: '获得星星', value: `${stats?.stars ?? 0} 颗`, emoji: '⭐', bg: 'bg-softpink', color: 'text-sun-deep' },
-          { label: '奖励时长', value: `${stats?.totalMinutes ?? 0} 分钟`, emoji: '⏱️', bg: 'bg-softgreen', color: 'text-mint' },
+          { label: '奖励时长', value: `${earnedMinutes} 分钟`, emoji: '⏱️', bg: 'bg-softgreen', color: 'text-mint' },
           { label: '正常学习日', value: `${stats?.normalDays ?? 0} 天`, emoji: '📗', bg: 'bg-softblue', color: 'text-sky' },
         ]
 
@@ -246,21 +251,39 @@ export function Growth() {
       {/* 周视图独有：每日完成趋势柱图 */}
       {period === 'week' && (
         <Card className="mt-3">
-          <p className="text-sm font-bold">每日完成趋势（本周）</p>
-          <p className="mb-3 text-[10px] text-muted">本周每天完成的任务数 · ⭐ 表示当天获星</p>
-          <div className="flex h-[82px] items-end gap-1.5 border-b border-line px-1">
+          <p className="text-sm font-bold">每日奖励趋势（本周）</p>
+          <p className="mb-3 text-[10px] text-muted">
+            本周每天实际获得的分钟数（不含结转）· ⭐ 表示当天获星
+          </p>
+          <div className="flex h-[96px] items-end gap-1.5 border-b border-line px-1">
             {weekInputs.map((day, index) => {
-              const ratio = day.plannedCount > 0 ? day.completedCount / day.plannedCount : 0
+              const earned = weekEarnedMinutes[index]
               const hasStar = day.starEarned === 1
               return (
-                <div key={day.date} className="flex h-full flex-1 flex-col items-center justify-end gap-1.5">
+                <div key={day.date} className="flex h-full flex-1 flex-col items-center justify-end gap-1">
+                  <span
+                    className={`text-[10px] leading-none tabular-nums ${
+                      earned > 0 ? 'font-extrabold text-cocoa' : 'text-muted'
+                    }`}
+                  >
+                    {earned}
+                  </span>
                   <div
                     className={`w-full max-w-[24px] rounded-t-md ${
-                      ratio > 0 ? 'bg-gradient-to-t from-sun to-sun-deep' : 'bg-[#EDE2D1]'
+                      earned > 0 ? 'bg-gradient-to-t from-sun to-sun-deep' : 'bg-[#EDE2D1]'
                     }`}
-                    style={{ height: ratio > 0 ? `${Math.max(10, Math.round(ratio * 52))}px` : '4px' }}
+                    style={{
+                      height:
+                        earned > 0
+                          ? `${Math.max(8, Math.round((earned / maxEarnedMinutes) * 48))}px`
+                          : '4px',
+                    }}
                   />
-                  <span className={`text-[10px] leading-none ${hasStar ? 'font-extrabold text-[#A8700C]' : 'text-muted'}`}>
+                  <span
+                    className={`text-[10px] leading-none ${
+                      hasStar ? 'font-extrabold text-[#A8700C]' : 'text-muted'
+                    }`}
+                  >
                     {WEEKDAY_LABELS[index]}
                     {hasStar ? ' ⭐' : ''}
                   </span>

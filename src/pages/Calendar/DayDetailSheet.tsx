@@ -4,10 +4,11 @@ import { Sheet } from '../../components/common/Sheet'
 import { PinGateSheet } from '../../components/parent/PinGateSheet'
 import { TaskRewardSheet, type TaskRewardInfo } from '../../components/task/TaskRewardSheet'
 import type { DailyTaskRow } from '../../database/schema'
+import { CARRYOVER_RULES } from '../../engines/carryoverEngine'
 import { REWARD_RULES } from '../../engines/rewardEngine'
 import { usePinGate } from '../../hooks/usePinGate'
 import { getDailyComment, setParentComment, syncDailyComment } from '../../services/commentService'
-import { summarizeTasks } from '../../services/rewardService'
+import { applyCarryoverToRaw, summarizeTasks } from '../../services/rewardService'
 import {
   confirmDailyStarRevocation,
   previewUndoImpact,
@@ -107,7 +108,16 @@ export function DayDetailSheet({ childId, dateKey, onClose }: Props) {
     )
   }
 
-  const result = summarizeTasks(tasks, record?.dayBonusMinutes ?? 0)
+  const rawResult = summarizeTasks(tasks, record?.dayBonusMinutes ?? 0)
+  // 与首页 / 统计同一口径：原始奖励 + 昨日结转，按每日上限封顶（R28）
+  const carryover = applyCarryoverToRaw(rawResult, record?.carryoverFromPrev ?? 0)
+  const result = {
+    ...rawResult,
+    totalMinutes: carryover.cappedTotalMinutes,
+    starEarned: carryover.starEarned,
+  }
+  // 明细「总奖励」展示各行之和（含结转），上限提示单独说明实际计入值
+  const displayTotalMinutes = rawResult.totalMinutes + carryover.carryoverFromPrev
   const activeCount = tasks.filter((t) => t.status !== 'cancelled').length
   const cancelledCount = tasks.length - activeCount
   const isPast = dateKey < todayKey()
@@ -297,7 +307,7 @@ export function DayDetailSheet({ childId, dateKey, onClose }: Props) {
                   ? 'border-line bg-white/50 opacity-60'
                   : done
                     ? 'border-[#DFF2E7] bg-softgreen/60'
-                    : 'border-line bg-white'
+                    : 'card-surface border-line bg-white'
               }`}
             >
               <span>{task.emoji}</span>
@@ -380,7 +390,7 @@ export function DayDetailSheet({ childId, dateKey, onClose }: Props) {
         })}
       </div>
 
-      <div className="mt-3 rounded-2xl bg-white p-3 text-sm shadow-sm">
+      <div className="card-surface mt-3 rounded-2xl bg-white p-3 text-sm shadow-sm">
         <div className="mb-2 flex items-center justify-between">
           <p className="font-semibold">奖励明细</p>
           <button
@@ -407,11 +417,25 @@ export function DayDetailSheet({ childId, dateKey, onClose }: Props) {
             <span className="flex-1 text-xs text-cocoa/60">当天奖励（最多 5 分钟）</span>
             <span className="font-bold">{result.dayBonusMinutes}分钟</span>
           </div>
+          {carryover.carryoverFromPrev > 0 && (
+            <div className="flex items-center gap-2 rounded-xl bg-lav-soft px-3 py-2">
+              <span className="text-base">🎁</span>
+              <span className="flex-1 text-xs text-cocoa/60">结余奖励（昨日超出上限的部分转入）</span>
+              <span className="font-bold">+{carryover.carryoverFromPrev}分钟</span>
+            </div>
+          )}
         </div>
         <div className="mt-2 flex items-center justify-between border-t border-cocoa/10 pt-2">
           <span className="font-bold">总奖励</span>
-          <span className="text-base font-bold">{result.totalMinutes}分钟</span>
+          <span className="text-base font-extrabold text-coral">{displayTotalMinutes}分钟</span>
         </div>
+        {carryover.carryoverToNext > 0 && (
+          <p className="mt-1 text-center text-xs text-muted">
+            今日上限{' '}
+            <b className="font-extrabold text-coral">{CARRYOVER_RULES.dailyMinutesCap}</b> 分钟，另有{' '}
+            <b className="font-extrabold text-coral">{carryover.carryoverToNext}</b> 分钟已结转至明天
+          </p>
+        )}
         <p className="mt-1 text-center">
           {result.starEarned === 1 ? '🌟 获得一颗星星' : '未获得星星'}
         </p>

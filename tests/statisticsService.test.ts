@@ -196,7 +196,10 @@ describe('年度趋势（PRD 10.4）', () => {
       .toArray()
     for (const task of tasks) await setTaskStatus(task.id!, 'done')
     const trend = await getYearTrend(childId, '2026')
-    expect(trend).toHaveLength(11) // 2026-01 至 2026-11
+    // 2026 年返回 1 月至当前月；其他年份返回全年 12 个月
+    const today = todayKey()
+    const expectedMonths = today.startsWith('2026-') ? Number(today.slice(5, 7)) : 12
+    expect(trend).toHaveLength(expectedMonths)
     const nov = trend.find((p) => p.monthKey === '2026-11')!
     expect(nov.stars).toBe(1)
     expect(nov.rate).toBe(100)

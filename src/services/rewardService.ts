@@ -65,6 +65,7 @@ export async function recalculateDay(childId: number, date: string): Promise<Dai
       const carryover = applyCarryover({
         rawTotalMinutes: raw.totalMinutes,
         carryoverFromPrev: fromPrev,
+        completedCount: raw.completedCount,
       })
 
       // 4) 更新今日 DailyRecord（结转字段）
@@ -150,7 +151,7 @@ async function ensureRecord(childId: number, date: string): Promise<DailyRecordR
   return (await db.dailyRecords.get(id))!
 }
 
-/** 工具函数：外部直接应用结转（测试 / 预览用，不写库） */
+/** 工具函数：外部直接应用结转（首页 / 日详情展示同一口径，不写库） */
 export function applyCarryoverToRaw(
   rawResult: RewardResult,
   carryoverFromPrev: number,
@@ -158,5 +159,6 @@ export function applyCarryoverToRaw(
   return applyCarryover({
     rawTotalMinutes: rawResult.totalMinutes,
     carryoverFromPrev,
+    completedCount: rawResult.completedCount,
   })
 }
