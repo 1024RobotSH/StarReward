@@ -85,6 +85,7 @@ export function Home() {
   const [tempName, setTempName] = useState('')
   const [commentText, setCommentText] = useState('')
   const [dayBonusSheetOpen, setDayBonusSheetOpen] = useState(false)
+  const [dayBonusDraft, setDayBonusDraft] = useState(0)
   const [dayBonusCorrection, setDayBonusCorrection] = useState<number | null>(null)
   const [rewardTask, setRewardTask] = useState<TaskRewardInfo | null>(null)
   const pendingRewardRef = useRef<number | null>(null)
@@ -307,7 +308,12 @@ export function Home() {
           statusLabel={statusMeta.label}
           statusEmoji={statusMeta.emoji}
           onOpenStatusSheet={() => setStatusSheetOpen(true)}
-          onOpenDayBonusSheet={() => requireParent(() => setDayBonusSheetOpen(true))}
+          onOpenDayBonusSheet={() =>
+            requireParent(() => {
+              setDayBonusDraft(record?.dayBonusMinutes ?? 0)
+              setDayBonusSheetOpen(true)
+            })
+          }
           onCelebrate={celebrate}
         />
 
@@ -432,10 +438,10 @@ export function Home() {
             <button
               key={minutes}
               type="button"
-              onClick={() => void handleSetDayBonus(minutes)}
+              onClick={() => setDayBonusDraft(minutes)}
               disabled={busy}
               className={`rounded-2xl border py-3 text-sm font-bold shadow-sm disabled:opacity-60 ${
-                (record?.dayBonusMinutes ?? 0) === minutes
+                dayBonusDraft === minutes
                   ? 'border-sun bg-sun text-[#5B3E12]'
                   : 'border-line bg-white text-cocoa/60'
               }`}
@@ -444,6 +450,19 @@ export function Home() {
             </button>
           ))}
         </div>
+        {dayBonusDraft > 0 && completedCount === 0 && (
+          <p className="mt-3 rounded-2xl bg-[#FFF6E3] px-3 py-2 text-xs font-semibold text-[#8A6412]">
+            今天还没有完成任务，这 {dayBonusDraft} 分钟会在完成至少 1 项任务后计入。
+          </p>
+        )}
+        <button
+          type="button"
+          onClick={() => void handleSetDayBonus(dayBonusDraft)}
+          disabled={busy || dayBonusDraft === (record?.dayBonusMinutes ?? 0)}
+          className="mt-4 w-full rounded-full bg-sun py-3 font-bold text-[#5B3E12] shadow-[0_3px_0_#E3A52E] disabled:opacity-50"
+        >
+          {dayBonusDraft === (record?.dayBonusMinutes ?? 0) ? '已是当前设置' : '确认设置'}
+        </button>
         <p className="mt-3 text-xs text-cocoa/50">
           当前：{(record?.dayBonusMinutes ?? 0) === 0 ? '无当天奖励' : `${record?.dayBonusMinutes} 分钟`}
         </p>
