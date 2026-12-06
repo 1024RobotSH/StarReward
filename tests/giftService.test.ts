@@ -2,12 +2,17 @@ import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { db } from '../src/database/db'
 import {
+  deactivateGiftTarget,
   getActiveGift,
   GiftRedeemError,
+  GiftTargetError,
+  listActiveGifts,
   listRedemptions,
+  MAX_ACTIVE_GIFTS,
   migrateGiftTargetFromLocalStorage,
   redeemGift,
   setGiftTarget,
+  updateGiftTarget,
 } from '../src/services/giftService'
 import { getStarBalance, listTransactions, manualAdjustStars } from '../src/services/starService'
 
@@ -34,17 +39,45 @@ beforeEach(async () => {
   await db.open()
 })
 
-describe('礼物目标（R12）', () => {
-  it('同时只保留一个活跃目标，新目标自动停用旧目标', async () => {
+describe('目标礼物池（R30）', () => {
+  it('允许多个活跃目标，按所需星星升序排列', async () => {
     const childId = await makeChild()
     await setGiftTarget(childId, { name: '积木玩具', emoji: '🎁', targetStars: 30 })
     await setGiftTarget(childId, { name: '恐龙拼图', emoji: '🧩', targetStars: 20 })
-    const all = await db.giftSettings.where('childId').equals(childId).toArray()
-    expect(all).toHaveLength(2)
-    expect(all.filter((g) => g.active)).toHaveLength(1)
-    const active = await getActiveGift(childId)
-    expect(active?.name).toBe('恐龙拼图')
-    expect(active?.targetStars).toBe(20)
+    await setGiftTarget(childId, { name: '小贴纸', emoji: '🎈', targetStars: 11 })
+    const active = await listActiveGifts(childId)
+    expect(active.map((g) => g.name)).toEqual(['小贴纸', '恐龙拼图', '积木玩具'])
+    // getActiveGift 兼容旧调用：返回星星数最少的目标
+    expect((await getActiveGift(childId))?.name).toBe('小贴纸')
+  })
+
+  it(`最多保留 ${MAX_ACTIVE_GIFTS} 个活跃目标`, async () => {
+    const childId = await makeChild()
+    for (let i = 1; i <= MAX_ACTIVE_GIFTS; i++) {
+      await setGiftTarget(childId, { name: `礼物${i}`, emoji: '🎁', targetStars: i })
+    }
+    await expect(
+      setGiftTarget(childId, { name: '第七个', emoji: '🎁', targetStars: 99 }),
+    ).rejects.toThrow(GiftTargetError)
+    expect(await listActiveGifts(childId)).toHaveLength(MAX_ACTIVE_GIFTS)
+  })
+
+  it('可以编辑目标名称与星星数', async () => {
+    const childId = await makeChild()
+    const giftId = await setGiftTarget(childId, { name: '礼物', emoji: '🎁', targetStars: 10 })
+    await updateGiftTarget(childId, giftId, { name: '新礼物', emoji: '🧩', targetStars: 12 })
+    const gift = await db.giftSettings.get(giftId)
+    expect(gift?.name).toBe('新礼物')
+    expect(gift?.image).toBe('🧩')
+    expect(gift?.targetStars).toBe(12)
+  })
+
+  it('停用目标后不再出现在活跃列表，记录保留', async () => {
+    const childId = await makeChild()
+    const giftId = await setGiftTarget(childId, { name: '礼物', emoji: '🎁', targetStars: 10 })
+    await deactivateGiftTarget(childId, giftId)
+    expect(await listActiveGifts(childId)).toHaveLength(0)
+    expect((await db.giftSettings.get(giftId))?.active).toBe(false)
   })
 
   it('设置新目标不影响星星余额（PRD 7.4）', async () => {
@@ -71,6 +104,9 @@ describe('礼物兑换（PRD 7.3）', () => {
     // 重放后余额快照链一致（R5）
     expect(txs[0].balanceAfter).toBe(1)
     expect(await listRedemptions(childId)).toHaveLength(1)
+    // R30：兑换成功后目标自动停用
+    expect((await db.giftSettings.get(giftId))?.active).toBe(false)
+    expect(await listActiveGifts(childId)).toHaveLength(0)
   })
 
   it('余额不足禁止兑换，且不留下任何记录', async () => {

@@ -7,7 +7,8 @@ import { Sheet } from '../../components/common/Sheet'
 import { StarAdjustSheet } from '../../components/star/StarAdjustSheet'
 import { db } from '../../database/db'
 import { usePinGate } from '../../hooks/usePinGate'
-import { getActiveGift, listRedemptions, redeemGift } from '../../services/giftService'
+import { listActiveGifts, listRedemptions, redeemGift } from '../../services/giftService'
+import type { GiftSettingRow } from '../../database/schema'
 import { isPinGateActive, unlockParentSession, verifyPin } from '../../services/pinService'
 import { getStarBalance, listTransactions } from '../../services/starService'
 
@@ -26,17 +27,13 @@ const TX_EMOJI: Record<string, string> = {
   correction: '✏️',
 }
 
-/** 目标里程碑刻度：0 / 1/3 / 2/3 / 目标 */
-function milestonesOf(target: number): number[] {
-  const third = Math.round(target / 3)
-  const marks = [0, third, third * 2, target]
-  return [...new Set(marks)]
-}
-
 export function Gifts() {
   const child = useLiveQuery(() => db.childProfiles.toCollection().first(), [])
   const balance = useLiveQuery(() => (child ? getStarBalance(child.id!) : undefined), [child?.id])
-  const gift = useLiveQuery(() => (child ? getActiveGift(child.id!) : undefined), [child?.id])
+  const gifts = useLiveQuery(
+    () => (child ? listActiveGifts(child.id!) : undefined),
+    [child?.id],
+  )
   const redemptions = useLiveQuery(
     () => (child ? listRedemptions(child.id!) : undefined),
     [child?.id],
@@ -47,6 +44,7 @@ export function Gifts() {
   )
 
   const [redeemSheetOpen, setRedeemSheetOpen] = useState(false)
+  const [selectedGift, setSelectedGift] = useState<GiftSettingRow | null>(null)
   const [redeemError, setRedeemError] = useState('')
   const [needsPin, setNeedsPin] = useState(false)
   const [redeemPin, setRedeemPin] = useState('')
@@ -56,14 +54,20 @@ export function Gifts() {
   const { gateOpen: pinGateOpen, closeGate: closePinGate, requireParent, runPendingOp } = usePinGate()
 
   const loading =
-    !child || balance === undefined || redemptions === undefined || transactions === undefined
-  const canRedeem = gift !== undefined && balance !== undefined && balance >= gift.targetStars
+    !child ||
+    balance === undefined ||
+    gifts === undefined ||
+    redemptions === undefined ||
+    transactions === undefined
+  const canRedeemSelected =
+    selectedGift !== null && balance !== undefined && balance >= selectedGift.targetStars
 
   /** 累计获得 / 已兑换（由流水推导） */
   const totalEarned = (transactions ?? []).reduce((sum, tx) => sum + Math.max(0, tx.amount), 0)
   const totalSpent = (transactions ?? []).reduce((sum, tx) => sum - Math.min(0, tx.amount), 0)
 
-  const openRedeemSheet = () => {
+  const openRedeemSheet = (gift: GiftSettingRow) => {
+    setSelectedGift(gift)
     setRedeemError('')
     setRedeemPin('')
     setNeedsPin(isPinGateActive())
@@ -71,13 +75,15 @@ export function Gifts() {
   }
 
   const handleRedeem = async () => {
-    if (!child || !gift || busy) return
+    if (!child || !selectedGift || busy) return
+    const target = selectedGift
     setBusy(true)
     setRedeemError('')
     try {
-      const redemption = await redeemGift(child.id!, gift.id!)
+      const redemption = await redeemGift(child.id!, target.id!)
       setRedeemSheetOpen(false)
-      setCelebrated({ name: redemption.giftNameSnapshot, emoji: gift.image || '🎁' })
+      setSelectedGift(null)
+      setCelebrated({ name: redemption.giftNameSnapshot, emoji: target.image || '🎁' })
       window.setTimeout(() => setCelebrated(null), 3000)
     } catch (error) {
       setRedeemError(error instanceof Error ? error.message : '兑换失败')
@@ -143,63 +149,66 @@ export function Gifts() {
         </button>
       </div>
 
-      {/* 礼物目标（里程碑进度） */}
+      {/* 目标礼物池（多个目标，按所需星星升序） */}
       <Card className="mt-4">
-        {gift ? (
-          <>
-            <p className="flex items-center gap-1.5 text-base font-bold">
-              {gift.image || '🧱'} 想要的礼物：{gift.name}
-              {!canRedeem && (
-                <span className="ml-auto rounded-lg bg-softpink px-2 py-0.5 text-[11px] font-bold text-[#B95C42]">
-                  还差 {gift.targetStars - balance} 颗
-                </span>
-              )}
-            </p>
-            <p className="mt-1.5 text-[11px] text-cocoa/70">
-              目标 {gift.targetStars} 颗 · 当前 {balance} 颗 · 家长可更换礼物
-            </p>
-            <div className="mt-3">
-              <ProgressBar value={balance} max={gift.targetStars} />
-            </div>
-            <div className="mt-1.5 flex justify-between text-[10px] text-muted">
-              {milestonesOf(gift.targetStars).map((mark, index) => (
-                <span key={mark}>
-                  {mark}
-                  {index === milestonesOf(gift.targetStars).length - 1 ? ' 🎁' : ''}
-                </span>
-              ))}
-            </div>
-            <p className="mt-2.5 text-sm font-bold text-[#B26B18]">
-              {canRedeem ? (
-                <>🌟 已达到目标，可以兑换啦！</>
-              ) : (
-                <>
-                  再攒 <b className="text-xl">{gift.targetStars - balance} 颗</b> 就可以兑换啦！
-                </>
-              )}
-            </p>
-          </>
-        ) : (
+        <div className="mb-2 flex items-center justify-between">
+          <p className="text-[15px] font-bold">目标礼物池</p>
+          <span className="text-[11px] text-muted">{gifts.length} 个目标 · 家长可添加</span>
+        </div>
+        {gifts.length === 0 ? (
           <p className="text-sm text-cocoa/60">
             还没有设置礼物目标，请在「我的」→「目标礼物」中配置。
           </p>
+        ) : (
+          <div className="flex flex-col gap-2">
+            {gifts.map((item) => {
+              const affordable = balance >= item.targetStars
+              const diff = item.targetStars - balance
+              return (
+                <div
+                  key={item.id}
+                  className={`rounded-2xl p-3 shadow-sm ${affordable ? 'bg-sun-soft/70' : 'bg-white/70'}`}
+                >
+                  <div className="flex items-center gap-2">
+                    <span className="text-xl">{item.image || '🎁'}</span>
+                    <span className="min-w-0 flex-1 truncate text-sm font-bold">{item.name}</span>
+                    <span
+                      className={`shrink-0 rounded-lg px-2 py-0.5 text-[11px] font-bold ${
+                        affordable
+                          ? 'bg-[#E3F5EA] text-[#3E9B72]'
+                          : 'bg-softpink text-[#B95C42]'
+                      }`}
+                    >
+                      {affordable ? '可兑换' : `还差 ${diff} 颗`}
+                    </span>
+                  </div>
+                  <div className="mt-2">
+                    <ProgressBar value={Math.min(balance, item.targetStars)} max={item.targetStars} />
+                  </div>
+                  <div className="mt-1 flex justify-between text-[10px] text-muted">
+                    <span>目标 {item.targetStars} 颗</span>
+                    <span>当前 {balance} 颗</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => openRedeemSheet(item)}
+                    disabled={busy || !affordable}
+                    className={`mt-2.5 w-full rounded-full py-2.5 text-sm font-extrabold ${
+                      affordable
+                        ? 'bg-sun text-[#5B3E12] shadow-[0_3px_0_#E3A52E]'
+                        : 'bg-[#EFE7DC] text-[#A99B8A]'
+                    }`}
+                  >
+                    {affordable ? `🌟 用 ${item.targetStars} 颗兑换` : `🔒 还差 ${diff} 颗，暂不能兑换`}
+                  </button>
+                </div>
+              )
+            })}
+            <p className="mt-1 text-center text-[11px] text-muted">
+              兑换后目标自动停用，剩余星星自动保留
+            </p>
+          </div>
         )}
-        <button
-          type="button"
-          onClick={openRedeemSheet}
-          disabled={busy || !canRedeem}
-          className={`mt-3 w-full rounded-full py-3.5 text-[15px] font-extrabold ${
-            canRedeem
-              ? 'bg-sun text-[#5B3E12] shadow-[0_4px_0_#E3A52E]'
-              : 'bg-[#EFE7DC] text-[#A99B8A]'
-          }`}
-        >
-          {!gift
-            ? '🔒 请先设置礼物目标'
-            : canRedeem
-              ? '🌟 达到目标，兑换礼物！'
-              : `🔒 还差 ${gift.targetStars - balance} 颗，暂不能兑换`}
-        </button>
       </Card>
 
       {/* 历史兑换 */}
@@ -272,13 +281,13 @@ export function Gifts() {
 
       {/* 兑换确认面板 */}
       <Sheet open={redeemSheetOpen} title="申请兑换礼物" onClose={() => setRedeemSheetOpen(false)}>
-        {!gift ? (
-          <p className="text-sm">还没有设置礼物目标，请在「我的」→「目标礼物」中配置。</p>
-        ) : canRedeem ? (
+        {!selectedGift ? (
+          <p className="text-sm">还没有选择礼物目标，请返回目标列表重新选择。</p>
+        ) : canRedeemSelected ? (
           <>
             <p className="text-sm">
-              确定用 <span className="font-bold">{gift.targetStars}颗</span> 星星兑换「{gift.name}
-              」吗？
+              确定用 <span className="font-bold">{selectedGift.targetStars}颗</span> 星星兑换「
+              {selectedGift.name}」吗？
             </p>
             {needsPin ? (
               <>
@@ -309,8 +318,8 @@ export function Gifts() {
         ) : (
           <>
             <p className="text-sm">
-              还差 <span className="font-bold">{gift.targetStars - balance}颗</span> 星星才能兑换「
-              {gift.name}」，继续加油哦！💪
+              还差 <span className="font-bold">{selectedGift.targetStars - balance}颗</span> 星星才能兑换「
+              {selectedGift.name}」，继续加油哦！💪
             </p>
             <p className="mt-2 text-sm">每天总奖励超过 10 分钟，可得 1 颗星星。</p>
             <button

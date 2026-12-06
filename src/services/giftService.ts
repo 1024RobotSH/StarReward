@@ -4,18 +4,29 @@ import { todayKey } from '../utils/dateKey'
 import { replayBalancesWithin } from './starService'
 
 /**
- * 礼物服务（PRD 7.3 / 7.4 / R12）
+ * 礼物服务（PRD 7.3 / 7.4 / R30）
  *
- * - V1.0 同时只允许一个活跃礼物目标；新目标自动停用旧目标（R12）。
- * - 兑换与星星扣减在同一个数据库事务中完成（PRD 7.3）。
- * - 快速重复点击兑换：第二次调用时余额已不足，事务抛错，不会重复扣星。
+ * - 支持多个活跃礼物目标（最多 6 个），按所需星星升序排列，可兑换的排在前面。
+ * - 兑换与星星扣减在同一个数据库事务中完成（PRD 7.3）；只扣目标星星数，多余余额保留。
+ * - 兑换成功后目标自动停用，历史兑换记录保留。
+ * - 快速重复点击兑换：第二次调用时目标已停用，事务抛错，不会重复扣星。
  */
 
+export const MAX_ACTIVE_GIFTS = 6
+
 export class GiftRedeemError extends Error {}
+export class GiftTargetError extends Error {}
+
+/** 全部活跃目标，按所需星星升序（可兑换的天然排在前面） */
+export async function listActiveGifts(childId: number): Promise<GiftSettingRow[]> {
+  const gifts = await db.giftSettings.where('childId').equals(childId).toArray()
+  return gifts
+    .filter((g) => g.active)
+    .sort((a, b) => a.targetStars - b.targetStars || a.createdAt.localeCompare(b.createdAt))
+}
 
 export async function getActiveGift(childId: number): Promise<GiftSettingRow | undefined> {
-  const gifts = await db.giftSettings.where('childId').equals(childId).toArray()
-  return gifts.find((g) => g.active)
+  return (await listActiveGifts(childId))[0]
 }
 
 export type GiftTargetInput = {
@@ -26,15 +37,12 @@ export type GiftTargetInput = {
   description?: string
 }
 
-/** 设置礼物目标（R12：停用旧目标，不影响星星余额） */
+/** 新增礼物目标（R30：保留已有目标，最多 6 个） */
 export async function setGiftTarget(childId: number, input: GiftTargetInput): Promise<number> {
   return db.transaction('rw', db.giftSettings, db.operationLogs, async () => {
-    const active = await getActiveGift(childId)
-    if (active) {
-      await db.giftSettings.update(active.id!, {
-        active: false,
-        updatedAt: new Date().toISOString(),
-      })
+    const active = await listActiveGifts(childId)
+    if (active.length >= MAX_ACTIVE_GIFTS) {
+      throw new GiftTargetError(`最多设置 ${MAX_ACTIVE_GIFTS} 个目标礼物`)
     }
     const now = new Date().toISOString()
     const id = (await db.giftSettings.add({
@@ -53,11 +61,69 @@ export async function setGiftTarget(childId: number, input: GiftTargetInput): Pr
       action: 'gift_target_set',
       entityType: 'GiftSetting',
       entityId: id,
-      before: JSON.stringify(active ?? null),
+      before: '{}',
       after: JSON.stringify(input),
       createdAt: now,
     })
     return id
+  })
+}
+
+/** 修改活跃目标（不影响历史兑换快照与星星余额） */
+export async function updateGiftTarget(
+  childId: number,
+  giftId: number,
+  input: GiftTargetInput,
+): Promise<void> {
+  await db.transaction('rw', db.giftSettings, db.operationLogs, async () => {
+    const gift = await db.giftSettings.get(giftId)
+    if (!gift || gift.childId !== childId || !gift.active) {
+      throw new GiftTargetError('目标礼物不存在或已停用')
+    }
+    const now = new Date().toISOString()
+    await db.giftSettings.update(giftId, {
+      name: input.name,
+      description: input.description ?? gift.description,
+      image: input.emoji,
+      targetStars: input.targetStars,
+      updatedAt: now,
+    })
+    await db.operationLogs.add({
+      childId,
+      date: todayKey(),
+      action: 'gift_target_update',
+      entityType: 'GiftSetting',
+      entityId: giftId,
+      before: JSON.stringify({
+        name: gift.name,
+        image: gift.image,
+        targetStars: gift.targetStars,
+      }),
+      after: JSON.stringify(input),
+      createdAt: now,
+    })
+  })
+}
+
+/** 停用目标（保留记录与历史兑换，不扣星） */
+export async function deactivateGiftTarget(childId: number, giftId: number): Promise<void> {
+  await db.transaction('rw', db.giftSettings, db.operationLogs, async () => {
+    const gift = await db.giftSettings.get(giftId)
+    if (!gift || gift.childId !== childId || !gift.active) {
+      throw new GiftTargetError('目标礼物不存在或已停用')
+    }
+    const now = new Date().toISOString()
+    await db.giftSettings.update(giftId, { active: false, updatedAt: now })
+    await db.operationLogs.add({
+      childId,
+      date: todayKey(),
+      action: 'gift_target_deactivate',
+      entityType: 'GiftSetting',
+      entityId: giftId,
+      before: JSON.stringify({ name: gift.name, targetStars: gift.targetStars }),
+      after: '{}',
+      createdAt: now,
+    })
   })
 }
 
@@ -134,6 +200,8 @@ export async function redeemGift(
         createdAt: now,
       })
       await replayBalancesWithin(childId)
+      // R30：兑换成功后自动停用目标，避免同一目标被重复兑换
+      await db.giftSettings.update(gift.id!, { active: false, updatedAt: now })
       await db.operationLogs.add({
         childId,
         date: todayKey(),
@@ -141,7 +209,11 @@ export async function redeemGift(
         entityType: 'GiftRedemption',
         entityId: redemptionId,
         before: '{}',
-        after: JSON.stringify({ giftName: gift.name, starsSpent: gift.targetStars }),
+        after: JSON.stringify({
+          giftName: gift.name,
+          starsSpent: gift.targetStars,
+          autoDeactivated: true,
+        }),
         createdAt: now,
       })
       return (await db.giftRedemptions.get(redemptionId))!
