@@ -1,5 +1,6 @@
 import { ProgressBar } from '../../../components/common/ProgressBar'
 import type { RewardResult } from '../../../engines/rewardEngine'
+import { useGreeting } from '../../../utils/greeting'
 
 /**
  * 首页 Hero：顶部标题 + 星星余额胶囊 + 进度环 + 今日奖励大数字 + 获星进度条。
@@ -30,6 +31,7 @@ export function HomeHero({
   celebrate: boolean
 }) {
   const ringPercent = activeCount > 0 ? Math.round((completedCount / activeCount) * 100) : 0
+  const greeting = useGreeting()
 
   return (
     <>
@@ -65,7 +67,7 @@ export function HomeHero({
             </div>
           </div>
           <div className="min-w-0 flex-1">
-            <h3 className="truncate text-lg font-bold leading-tight">早上好，{childName}！</h3>
+            <h3 className="truncate text-lg font-bold leading-tight">{greeting}，{childName}！</h3>
             <p className="text-[13px] text-[#7A591C]">今天也要加油呀 🌞</p>
           </div>
           <div className="shrink-0 text-right">
